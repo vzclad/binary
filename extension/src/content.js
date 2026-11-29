@@ -156,7 +156,7 @@
       const oldest = () => (series(asset, tf)[0] || {}).t || Infinity;
       let stale = 0, before = oldest();
       for (let i = 0; i < 300 && learning && stale < 8; i++) {
-        AD.dragChart();
+        for (let d = 0; d < 6; d++) { AD.dragChart(); await sleep(60); } // several quick drags so the chart does not snap back to the live candle first
         // wait up to 5s for the platform to send older candles
         for (let w = 0; w < 10 && oldest() >= before; w++) await sleep(500);
         await sleep(700);
