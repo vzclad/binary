@@ -1,0 +1,26 @@
+# Progress
+
+## Done
+- 2026-11-29: Engine: candle codes, structure/trend/RSI/BB context, 1-4 candle keys, expiry 1-5 candles, 70/30 validation. [code]
+- 2026-11-29: Engine test passes: planted pattern found, random walk test win-rate ~51%. [code]
+- 2026-11-29: Extension: WebSocket capture, Quotex/IQ Option/generic adapters, panel, Learn history, auto retrain, voice, demo-only auto-trade. [code]
+- 2026-11-29: Start/Stop in panel + toolbar popup. [code]
+- 2026-11-29: E2E on fake Quotex page passed: data captured, trained on 1567 candles, Start/Stop works. [code]
+- 2026-11-29: Pushed to branch `feature/pattern-bot`. [code]
+
+## In-progress
+- None.
+
+## Next steps (priority)
+1. Test on real Quotex demo: data parsing, pair name, chart scroll, Buy/Sell buttons. [unverified]
+2. Test on real IQ Option demo (asset id → pair name mapping). [unverified]
+3. Auto-trade: set expiry time on platform before clicking. [code]
+4. Merge `feature/pattern-bot` into main. [chat]
+
+## Known bugs
+- Live pending-signal results use candle times; not checked on real data. [unverified]
+- `test/e2e.js` can hang on `ctx.close()`; now forced exit. [code]
+
+## Open questions
+- Real platform WebSocket formats differ from parser guesses? [unverified]
+- Allow auto-trade on real account ever? (currently demo-only) [chat]

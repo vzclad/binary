@@ -1,0 +1,58 @@
+# Binary Pattern Bot
+
+## Overview
+- Chrome extension for binary-options platforms (Quotex, IQ Option first). [chat]
+- Learns candle patterns + indicator combinations from chart history and shows Buy/Sell signals with expiry. [code]
+- Separate model per platform + pair + timeframe. [code]
+- Engine runs inside Chrome; no server. [code]
+
+## Tech stack
+- Plain JavaScript, Chrome Manifest V3. No build step, no npm dependencies. [code]
+- Storage: `chrome.storage.local` with `unlimitedStorage`. [code]
+- Tests: Node (`node test/...`), Playwright + preinstalled Chromium for e2e. [code]
+
+## Architecture
+- `src/inject.js` (page world, `document_start`): wraps `window.WebSocket`, forwards message text via `window.postMessage`. [code]
+- `src/parsers.js`: heuristic JSON parsing of ticks/candles + platform adapters (`quotex`, `iqoption`, `generic`): parse, current pair, demo check, Buy/Sell buttons, chart drag. [code]
+- `src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
+- `src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
+- `popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
+- Storage keys: `settings`, `c:<platform>|<asset>|<tf>` (candles), `m:<platform>|<asset>|<tf>` (model). [code]
+
+## Folder structure
+```
+manifest.json
+popup.html, popup.js
+src/  inject.js  parsers.js  engine.js  content.js  panel.css
+test/ engine.test.js  e2e.js
+docs/ DECISIONS.md
+PROGRESS.md
+```
+
+## Run / test
+- Load: `chrome://extensions` → Developer mode → Load unpacked → repo folder. [code]
+- Engine test: `node test/engine.test.js` [code]
+- E2E (fake Quotex page + fake WebSocket): `node test/e2e.js` [code]
+
+## Conventions
+- No dependencies, no bundler; files load in manifest order (engine, parsers, content).
+- Shared modules use the `module.exports` / `self.X` dual pattern.
+- Platform-specific logic only in adapters in `src/parsers.js`.
+- UI text Roman Urdu/English mix is fine.
+
+## Rules / do-nots
+- Auto-trade must stay demo-only unless the user explicitly asks otherwise. [code]
+- Never send captured data to any external server.
+- Signals only from validated rules (out-of-sample), never in-sample only.
+- Don't commit model/candle data or secrets.
+
+## Working rules
+- Jawab chhote aur to-the-point do. Lamba explanation tab do jab maanga jaye.
+- Har task ya feature ke baad PROGRESS.md mein sirf 1-2 line update karo (Done/Next/Bug), mere kehne ka intezar mat karo.
+- Bada decision ho (library, design, approach badalna) to usi waqt DECISIONS.md mein reason aur rejected option ke saath ek line add karo.
+- Naya bug mile ya theek ho to Known bugs mein turant likho ya hatao.
+- Run command, folder structure ya tech stack badle to CLAUDE.md bhi usi waqt update karo, 150 lines se kam rakhte hue.
+- Kaam shuru karne se pehle sirf PROGRESS.md padho, poora project dobara scan mat karo.
+- PROGRESS.md bohat lambi ho jaye to purani Done entries docs/ARCHIVE.md mein shift karo.
+- Sirf confirmed likho. Har baat par [code], [chat] ya [unverified] ka tag lagao. Guess mat karo.
+- Bullets aur chhoti lines use karo.

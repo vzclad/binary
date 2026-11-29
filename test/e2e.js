@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+(async () => {
+  const ext = require('path').resolve(__dirname, '..');
+  const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  let n = 0;
+  await ctx.routeWebSocket(/.*/, ws => {
+    // history: 1500 one-minute candles with a planted pattern, then live ticks
+    let p = 0.79, t = 1764400000, s = 7; const r = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const cs = [];
+    for (let i = 0; i < 1500; i++) { const o = p, c = o + (r() - .5) * .001; cs.push([t + i * 60, o, c, Math.max(o, c) + r() * .0003, Math.min(o, c) - r() * .0003]); p = c; }
+    setTimeout(() => ws.send('42' + JSON.stringify(['history/load', { asset: 'NZDCAD_otc', period: 60, candles: cs }])), 300);
+    let tt = t + 1500 * 60; setInterval(() => { tt += 20; p += (r() - .5) * .0004; ws.send(Buffer.from('\u0004' + JSON.stringify([['NZDCAD_otc', tt, p, 0]]))); n++; }, 20);
+  });
+  const page = await ctx.newPage();
+  await page.route('https://qxbroker.com/**', r => r.fulfill({ contentType: 'text/html', body: `<html><body><div>DEMO ACCOUNT</div><div class="tab selected"><span class="tab__label">NZD/CAD (OTC)</span></div><canvas width=800 height=400></canvas><button>Buy</button><button>Sell</button><script>new WebSocket('wss://ws2.qxbroker.com/socket.io/')</script></body></html>` }));
+  page.on('pageerror', e => console.log('PAGEERR', e.message));
+  await page.goto('https://qxbroker.com/en/demo-trade');
+  await page.waitForTimeout(3000); console.log('hook', await page.evaluate(()=>window.__binaryBotHooked), 'panel', await page.evaluate(()=>!!document.querySelector('#binary-bot-panel')));
+  await page.waitForTimeout(1500);
+  console.log('model:', await page.textContent('#bb-model'));
+  await page.click('#bb-learn');
+  await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 30000 });
+  console.log('status:', await page.textContent('#bb-status'));
+  console.log('model:', await page.textContent('#bb-model'));
+  await page.click('#bb-power'); await page.waitForTimeout(300);
+  console.log('after stop:', await page.textContent('#bb-power'), await page.textContent('#bb-signal'));
+  await page.click('#bb-power'); await page.waitForTimeout(300);
+  console.log('after start:', await page.textContent('#bb-power'));
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.screenshot({ path: require('path').join(require('os').tmpdir(), 'panel.png') });
+  console.log('ticks sent', n); await ctx.close().catch(()=>{}); process.exit(0);
+})();
