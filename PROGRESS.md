@@ -33,6 +33,7 @@
 
 ## Known bugs
 - Real Quotex <1m: history not loaded (only ~12 min of ticks). Debug file received was 5m (5m works: history candles `{asset,index,data:[{time,open,close,high,low}]}` parsed, 1769 candles). Need debug from 15s chart; Debug now also records outgoing requests. [code]
+- Quotex snaps chart back to live candle when scrolling stops [chat]; Learn history now drags non-stop every 250ms while waiting. Not tested on real Quotex. [code]
 - run.bat not tested on Windows after fix; user saw "path not found" + "Python nahi mila" on old version. [chat]
 - ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
 - Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]
