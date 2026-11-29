@@ -8,3 +8,5 @@
 - 2026-11-29: Engine inside extension, Start/Stop in panel and popup. Reason: user wanted no external server. Rejected: local server (run.bat). [chat]
 - 2026-11-29: Auto-trade demo-only. Reason: safety. Rejected: real-account auto-trade. [code]
 - 2026-11-29: Learn history stops when oldest candle stops moving back. Reason: live ticks keep adding new candles. Rejected: stop on total count. [code]
+- 2026-11-29: Pattern images saved via `<a download>` to Downloads folder. Reason: no extra permission. Rejected: chrome.downloads API with subfolder. [code]
+- 2026-11-29: Order block = last opposite candle before a >=2 ATR 3-candle move; removed when price closes through it. [code]

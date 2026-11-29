@@ -16,7 +16,8 @@
   'use strict';
 
   const DEFAULTS = {
-    lengths: [1, 2, 3, 4],   // candle pattern length
+    lengths: [1, 2, 3, 4, 5], // candle pattern length
+    minPerWeek: 3,           // pattern must repeat at least this often per week
     maxHorizon: 5,           // check results 1..5 candles after signal
     lookback: 20,            // structure lookback (higher high / lower low)
     minSamples: 20,          // minimum times a pattern must appear
@@ -94,8 +95,27 @@
     const r = rsi(closes, 14);
     const bb = bollinger(closes, 20, 2);
     const F = new Array(n);
+    const zones = []; // order blocks: {type:'D'|'S', l, h, at}
     for (let i = 0; i < n; i++) {
       const c = candles[i];
+      // order block: last opposite candle before a strong 3-candle impulse (>= 2 ATR)
+      if (i >= 3) {
+        const move = c.c - candles[i - 2].o, a2 = 2 * (atr[i] || 0);
+        if (a2 > 0 && Math.abs(move) >= a2) {
+          const up = move > 0;
+          for (let j = i - 3; j >= Math.max(0, i - 6); j--) {
+            const cj = candles[j];
+            if (up ? cj.c < cj.o : cj.c > cj.o) { zones.push({ type: up ? 'D' : 'S', l: cj.l, h: cj.h, at: i }); break; }
+          }
+          if (zones.length > 10) zones.shift();
+        }
+      }
+      for (let z = zones.length - 1; z >= 0; z--) { // broken zones are removed
+        const Z = zones[z];
+        if ((Z.type === 'D' && c.c < Z.l) || (Z.type === 'S' && c.c > Z.h)) zones.splice(z, 1);
+      }
+      let zone = 'N';
+      for (const Z of zones) if (Z.at < i - 2 && c.l <= Z.h && c.h >= Z.l) { zone = Z.type; break; }
       // structure: did the last 3 candles touch the highest high / lowest low of the lookback before them?
       let st = 'M';
       const a = i - 2 - o.lookback;
@@ -110,7 +130,15 @@
       const tr = e20[i] > e50[i] && slope > 0 ? 'U' : e20[i] < e50[i] && slope < 0 ? 'D' : 'F';
       const rs = r[i] >= 70 ? 'OB' : r[i] <= 30 ? 'OS' : 'N';
       const bp = c.c > bb.up[i] ? 'A' : c.c < bb.lo[i] ? 'U' : (c.h >= bb.up[i] ? 'tA' : c.l <= bb.lo[i] ? 'tU' : 'I');
-      F[i] = { code: classify(c, atr[i] || range0(c)), st, tr, rs, bb: bp };
+      let code = classify(c, atr[i] || range0(c));
+      if (i > 0) { // engulfing: body covers previous opposite body
+        const p = candles[i - 1];
+        const pb = Math.abs(p.c - p.o), cb = Math.abs(c.c - c.o);
+        if (cb > pb && pb > 0 && Math.max(c.o, c.c) >= Math.max(p.o, p.c) && Math.min(c.o, c.c) <= Math.min(p.o, p.c)) {
+          if (c.c > c.o && p.c < p.o) code = 'E'; else if (c.c < c.o && p.c > p.o) code = 'e';
+        }
+      }
+      F[i] = { code, st, tr, rs, bb: bp, z: zone };
     }
     return F;
   }
@@ -125,8 +153,12 @@
       if (i - L + 1 < 0) continue;
       let seq = '';
       for (let j = i - L + 1; j <= i; j++) seq += F[j].code;
+      // strategy 1: pure candle pattern
       if (L >= 2) out.push(`${seq}`);
+      // strategy 2: candle pattern + structure / indicator combination
       out.push(`${seq}|S:${f.st}`);
+      out.push(`${seq}|Z:${f.z}`);
+      out.push(`${seq}|S:${f.st}|Z:${f.z}`);
       out.push(`${seq}|S:${f.st}|R:${f.rs}`);
       out.push(`${seq}|T:${f.tr}|B:${f.bb}`);
       out.push(`${seq}|S:${f.st}|T:${f.tr}`);
@@ -145,7 +177,8 @@
       const keys = keysAt(F, i, o);
       for (const k of keys) {
         let s = stats[k];
-        if (!s) s = stats[k] = { u: new Array(H).fill(0), d: new Array(H).fill(0) };
+        if (!s) s = stats[k] = { u: new Array(H).fill(0), d: new Array(H).fill(0), c: 0 };
+        s.c++;
         for (let h = 1; h <= H && i + h < to; h++) {
           const r = outcome(candles, i, h);
           if (r > 0) s.u[h - 1]++; else if (r < 0) s.d[h - 1]++;
@@ -155,6 +188,8 @@
     return stats;
   }
 
+  function familyOf(k) { return k.includes('|') ? 'combo' : 'candle'; }
+
   function wilsonLower(wins, n, z = 1.64) {
     if (!n) return 0;
     const p = wins / n, d = 1 + z * z / n;
@@ -163,11 +198,13 @@
 
   function breakEven(payout) { return 1 / (1 + payout); }
 
-  function buildRules(stats, o) {
+  function buildRules(stats, o, weeks) {
     const rules = {};
     const be = breakEven(o.payout);
     for (const k in stats) {
       const s = stats[k];
+      const perWeek = s.c / Math.max(weeks || 1, 1e-9);
+      if (perWeek < o.minPerWeek) continue;
       let best = null;
       for (let h = 0; h < s.u.length; h++) {
         const n = s.u[h] + s.d[h];
@@ -177,7 +214,7 @@
         if (wr < o.minWinRate) continue;
         const lb = wilsonLower(w, n);
         if (lb <= be) continue;
-        if (!best || lb > best.lb) best = { key: k, dir: up ? 'BUY' : 'SELL', h: h + 1, n, wr, lb };
+        if (!best || lb > best.lb) best = { key: k, family: familyOf(k), dir: up ? 'BUY' : 'SELL', h: h + 1, n, wr, lb, perWeek };
       }
       if (best) rules[k] = best;
     }
@@ -214,7 +251,8 @@
 
     // 1) train on first part, test on the rest (out-of-sample)
     const trainStats = accumulate({}, candles, F, 0, split, o);
-    const trainRules = buildRules(trainStats, o);
+    const wk = (a, b) => (candles[b - 1].t - candles[a].t) / 604800;
+    const trainRules = buildRules(trainStats, o, wk(0, split));
     const oos = {};
     let trades = 0, wins = 0;
     for (let i = split; i < n - 1; i++) {
@@ -235,7 +273,7 @@
 
     // 2) final rules from all data (more samples), validation flags from step 1
     const stats = accumulate({}, candles, F, 0, n, o);
-    const rules = buildRules(stats, o);
+    const rules = buildRules(stats, o, wk(0, n));
     for (const k in oos) if (!rules[k]) oos[k].validated = false;
     const validated = Object.keys(rules).filter(k => oos[k] && oos[k].validated).length;
 
@@ -243,7 +281,9 @@
       version: 1, tf, opts: o, trainedAt: Date.now(),
       candles: n, from: candles[0].t, to: candles[n - 1].t,
       rules, oos, validated,
-      report: { rules: Object.keys(rules).length, validated, oosTrades: trades, oosWins: wins,
+      report: { rules: Object.keys(rules).length, validated,
+        candleRules: Object.values(rules).filter(r => r.family === 'candle').length,
+        comboRules: Object.values(rules).filter(r => r.family === 'combo').length, oosTrades: trades, oosWins: wins,
         oosWinRate: trades ? wins / trades : 0, breakEven: be }
     };
   }
@@ -262,17 +302,25 @@
     });
   }
 
-  const CODE_NAMES = { B: 'strong buy', b: 'buy', R: 'strong sell', r: 'sell', D: 'doji', H: 'hammer/pin (bull)', S: 'shooting star/pin (bear)' };
+  const CODE_NAMES = { E: 'bull engulfing', e: 'bear engulfing', B: 'strong buy', b: 'buy', R: 'strong sell', r: 'sell', D: 'doji', H: 'hammer/pin (bull)', S: 'shooting star/pin (bear)' };
   const CTX_NAMES = {
     'S:HH': 'at higher high', 'S:LL': 'at lower low', 'S:M': 'mid range',
     'T:U': 'uptrend', 'T:D': 'downtrend', 'T:F': 'flat',
     'R:OB': 'RSI overbought', 'R:OS': 'RSI oversold', 'R:N': 'RSI neutral',
+    'Z:D': 'in demand/order block', 'Z:S': 'in supply/order block', 'Z:N': 'no zone',
     'B:A': 'close above BB', 'B:U': 'close below BB', 'B:tA': 'touched upper BB', 'B:tU': 'touched lower BB', 'B:I': 'inside BB'
   };
   function describeKey(key) {
     const [seq, ...ctx] = key.split('|');
     return seq.split('').map(ch => CODE_NAMES[ch] || ch).join(' → ') +
       (ctx.length ? ' | ' + ctx.map(c => CTX_NAMES[c] || c).join(', ') : '');
+  }
+
+  /** Indexes where a key happened (for saving pattern images). */
+  function occurrences(candles, model, key, limit = 5) {
+    const F = features(candles, model.opts), out = [];
+    for (let i = candles.length - 2; i >= WARMUP && out.length < limit; i--) if (keysAt(F, i, model.opts).includes(key)) out.push(i);
+    return out;
   }
 
   /** Merge two sorted candle lists by time (dedupe; newer wins). */
@@ -283,7 +331,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);

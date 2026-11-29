@@ -1,13 +1,13 @@
 const { chromium } = require('playwright');
 (async () => {
   const ext = require('path').resolve(__dirname, '..');
-  const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  const ctx = await chromium.launchPersistentContext('', { acceptDownloads: true, headless: true, channel: 'chromium', args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   let n = 0;
   await ctx.routeWebSocket(/.*/, ws => {
     // history: 1500 one-minute candles with a planted pattern, then live ticks
     let p = 0.79, t = 1764400000, s = 7; const r = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const cs = [];
-    for (let i = 0; i < 1500; i++) { const o = p, c = o + (r() - .5) * .001; cs.push([t + i * 60, o, c, Math.max(o, c) + r() * .0003, Math.min(o, c) - r() * .0003]); p = c; }
+    for (let i = 0; i < 1500; i++) { const o = p, dn2 = i > 2 && cs[i-1][2] < cs[i-1][1] && cs[i-2][2] < cs[i-2][1]; const c = dn2 && r() < .8 ? o + .0008 : o + (r() - .5) * .001; cs.push([t + i * 60, o, c, Math.max(o, c) + r() * .0003, Math.min(o, c) - r() * .0003]); p = c; }
     setTimeout(() => ws.send('42' + JSON.stringify(['history/load', { asset: 'NZDCAD_otc', period: 60, candles: cs }])), 300);
     let tt = t + 1500 * 60; setInterval(() => { tt += 20; p += (r() - .5) * .0004; ws.send(Buffer.from('\u0004' + JSON.stringify([['NZDCAD_otc', tt, p, 0]]))); n++; }, 20);
   });
@@ -22,6 +22,10 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 30000 });
   console.log('status:', await page.textContent('#bb-status'));
   console.log('model:', await page.textContent('#bb-model'));
+  const dl = []; page.on('download', d => dl.push(d.suggestedFilename()));
+  await page.click('#bb-img'); await page.waitForTimeout(6000);
+  console.log('images:', dl.length, dl[0]);
+  await page.click('#bb-rules'); console.log((await page.textContent('#bb-rules-list')).split('\n').slice(0, 4).join('\n'));
   await page.click('#bb-power'); await page.waitForTimeout(300);
   console.log('after stop:', await page.textContent('#bb-power'), await page.textContent('#bb-signal'));
   await page.click('#bb-power'); await page.waitForTimeout(300);

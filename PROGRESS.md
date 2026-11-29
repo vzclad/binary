@@ -7,6 +7,8 @@
 - 2026-11-29: Start/Stop in panel + toolbar popup. [code]
 - 2026-11-29: E2E on fake Quotex page passed: data captured, trained on 1567 candles, Start/Stop works. [code]
 - 2026-11-29: Pushed to branch `feature/pattern-bot`. [code]
+- 2026-11-29: Patterns 1-5 candles, engulfing, supply/demand order blocks, min 3 repeats/week filter, 2 families (candle / combo). [code]
+- 2026-11-29: "Save images" button: PNG per validated pattern, name `pair_tf_yyyy-mm-dd_HHMM_dir_family_key.png`; e2e saved 24 images. [code]
 
 ## In-progress
 - None.
@@ -22,5 +24,6 @@
 - `test/e2e.js` can hang on `ctx.close()`; now forced exit. [code]
 
 ## Open questions
+- Add ML / neural network model? Server (Python) or in-browser? [chat]
 - Real platform WebSocket formats differ from parser guesses? [unverified]
 - Allow auto-trade on real account ever? (currently demo-only) [chat]

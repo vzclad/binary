@@ -130,7 +130,7 @@
       models[keyOf(asset, tf)] = model;
       storage.set({ ['m:' + keyOf(asset, tf)]: model });
       const r = model.report;
-      status(`Trained ${asset} ${tf}s: ${r.rules} rules, ${r.validated} validated. ` +
+      status(`Trained ${asset} ${tf}s: ${r.rules} rules (candle ${r.candleRules}, combo ${r.comboRules}), ${r.validated} validated. ` +
         `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%).`);
     } catch (e) {
       status('Learning failed: ' + e.message);
@@ -219,6 +219,7 @@
         <button id="bb-learn">Learn history</button>
         <button id="bb-analyze">Analyze</button>
         <button id="bb-rules">Rules</button>
+        <button id="bb-img">Save images</button>
       </div>
       <div class="bb-row bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
@@ -238,6 +239,7 @@
     $('#bb-learn').onclick = () => learning ? (learning = false) : learnHistory();
     $('#bb-analyze').onclick = analyzeNow;
     $('#bb-rules').onclick = toggleRules;
+    $('#bb-img').onclick = saveImages;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
     $('#bb-voice').onchange = e => save({ voice: e.target.checked });
@@ -271,7 +273,7 @@
       .sort((a, b) => b.lb - a.lb).slice(0, 40);
     pre.textContent = list.map(r => {
       const v = m.oos[r.key];
-      return `${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n}  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}`;
+      return `[${r.family}] ${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}`;
     }).join('\n') || 'Koi validated rule nahi mila (data kam hai ya market random hai).';
   }
 
@@ -301,6 +303,54 @@
     const t = live.w + live.l;
     $('#bb-live').textContent = t ? `${live.w} win / ${live.l} loss (${(live.w / t * 100).toFixed(0)}%)` : 'No closed signals yet';
   }
+
+  // ---------- pattern images ----------
+  async function saveImages() {
+    const asset = currentAsset(); if (!asset) return;
+    const tf = currentTf(asset), m = models[keyOf(asset, tf)];
+    if (!m) return status('Pehle "Learn history" karein.');
+    const candles = series(asset, tf).slice(0, -1);
+    const rules = Object.values(m.rules).filter(r => m.oos[r.key] && m.oos[r.key].validated).sort((a, b) => b.lb - a.lb).slice(0, 10);
+    let saved = 0;
+    for (const r of rules) {
+      for (const i of E.occurrences(candles, m, r.key, 3)) {
+        const L = r.key.split('|')[0].length;
+        const name = `${asset}_${fmtSec(tf)}_${stamp(candles[i].t)}_${r.dir}_${r.family}_${r.key.replace(/[|:]/g, '-')}.png`.replace(/[^\w.-]/g, '_');
+        download(drawPattern(candles, i, L, r.h, r, asset, tf), name);
+        saved++; await sleep(250);
+      }
+    }
+    status(saved ? `${saved} images Downloads folder mein save hui.` : 'Koi validated pattern nahi mila.');
+  }
+
+  function drawPattern(candles, i, L, h, rule, asset, tf) {
+    const from = Math.max(0, i - L - 15), to = Math.min(candles.length - 1, i + h + 3);
+    const cs = candles.slice(from, to + 1);
+    const W = 640, H = 360, pad = 40, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#0f1424'; g.fillRect(0, 0, W, H);
+    const hi = Math.max(...cs.map(c => c.h)), lo = Math.min(...cs.map(c => c.l));
+    const y = v => pad + (hi - v) / (hi - lo || 1) * (H - 2 * pad - 30);
+    const cw = (W - 2 * pad) / cs.length;
+    const x0 = k => pad + k * cw;
+    // highlight pattern (yellow) and result (blue)
+    g.fillStyle = 'rgba(255,210,0,.15)'; g.fillRect(x0(i - L + 1 - from), pad - 10, L * cw, H - 2 * pad - 10);
+    g.fillStyle = 'rgba(74,125,255,.18)'; g.fillRect(x0(i + 1 - from), pad - 10, h * cw, H - 2 * pad - 10);
+    cs.forEach((c, k) => {
+      const col = c.c >= c.o ? '#16c172' : '#ff4d4d', cx = x0(k) + cw / 2;
+      g.strokeStyle = col; g.beginPath(); g.moveTo(cx, y(c.h)); g.lineTo(cx, y(c.l)); g.stroke();
+      g.fillStyle = col; g.fillRect(x0(k) + cw * 0.2, y(Math.max(c.o, c.c)), cw * 0.6, Math.max(1, Math.abs(y(c.o) - y(c.c))));
+    });
+    const res = candles[i + h] ? (candles[i + h].c > candles[i].c ? 'UP' : candles[i + h].c < candles[i].c ? 'DOWN' : 'EQUAL') : '?';
+    g.fillStyle = '#dfe6f3'; g.font = '13px Arial';
+    g.fillText(`${asset}  ${fmtSec(tf)}  ${stamp(candles[i].t)}  ${rule.dir} ${fmtSec(rule.h * tf)}  result: ${res}`, 10, 18);
+    g.fillText(`${E.describeKey(rule.key)}  (${(rule.wr * 100).toFixed(0)}%, n=${rule.n})`.slice(0, 95), 10, H - 12);
+    return cv.toDataURL('image/png');
+  }
+
+  function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  function stamp(t) { const d = new Date(t * 1000), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
 
   function status(msg) { $('#bb-status').textContent = msg; }
   function fmtSec(s) { return s < 60 ? s + 's' : s % 60 ? (s / 60).toFixed(1) + 'm' : s / 60 + 'm'; }
