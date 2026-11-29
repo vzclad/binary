@@ -4,18 +4,21 @@
 - Chrome extension for binary-options platforms (Quotex, IQ Option first). [chat]
 - Learns candle patterns + indicator combinations from chart history and shows Buy/Sell signals with expiry. [code]
 - Separate model per platform + pair + timeframe. [code]
-- Engine runs inside Chrome; no server. [code]
+- Pattern engine runs inside Chrome. Optional local Python ML server (LightGBM + LSTM) for AI signals. [code]
 
 ## Tech stack
 - Plain JavaScript, Chrome Manifest V3. No build step, no npm dependencies. [code]
 - Storage: `chrome.storage.local` with `unlimitedStorage`. [code]
-- Tests: Node (`node test/...`), Playwright + preinstalled Chromium for e2e. [code]
+- ML server: Python 3, FastAPI, LightGBM, PyTorch (LSTM), on 127.0.0.1:8765. [code]
+- Tests: Node (`node test/...`), Playwright + preinstalled Chromium for e2e, Python for server. [code]
 
 ## Architecture
 - `src/inject.js` (page world, `document_start`): wraps `window.WebSocket`, forwards message text via `window.postMessage`. [code]
 - `src/parsers.js`: heuristic JSON parsing of ticks/candles + platform adapters (`quotex`, `iqoption`, `generic`): parse, current pair, demo check, Buy/Sell buttons, chart drag. [code]
 - `src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
 - `src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
+- `src/background.js`: service worker, proxies extension → ML server calls. [code]
+- `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 70/30 compare, confidence threshold, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/health`). [code]
 - `popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
 - Storage keys: `settings`, `c:<platform>|<asset>|<tf>` (candles), `m:<platform>|<asset>|<tf>` (model). [code]
 
@@ -23,8 +26,9 @@
 ```
 manifest.json
 popup.html, popup.js
-src/  inject.js  parsers.js  engine.js  content.js  panel.css
-test/ engine.test.js  e2e.js
+src/    inject.js  parsers.js  engine.js  content.js  background.js  panel.css
+server/ app.py  models.py  features.py  requirements.txt  run.bat  run.sh
+test/   engine.test.js  e2e.js  test_server.py
 docs/ DECISIONS.md
 PROGRESS.md
 ```
@@ -32,7 +36,9 @@ PROGRESS.md
 ## Run / test
 - Load: `chrome://extensions` → Developer mode → Load unpacked → repo folder. [code]
 - Engine test: `node test/engine.test.js` [code]
-- E2E (fake Quotex page + fake WebSocket): `node test/e2e.js` [code]
+- ML server: Windows `server\run.bat`, Linux/Mac `server/run.sh` (creates venv first time). [code]
+- Server test: `python test/test_server.py` [code]
+- E2E (fake Quotex page + fake WebSocket; start ML server first for AI part): `node test/e2e.js` [code]
 
 ## Conventions
 - No dependencies, no bundler; files load in manifest order (engine, parsers, content).
@@ -42,7 +48,8 @@ PROGRESS.md
 
 ## Rules / do-nots
 - Auto-trade must stay demo-only unless the user explicitly asks otherwise. [code]
-- Never send captured data to any external server.
+- Never send captured data to any external server (only local 127.0.0.1 ML server).
+- Don't commit `server/models/` or `venv/` (in .gitignore).
 - Signals only from validated rules (out-of-sample), never in-sample only.
 - Don't commit model/candle data or secrets.
 

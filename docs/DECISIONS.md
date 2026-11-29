@@ -10,3 +10,6 @@
 - 2026-11-29: Learn history stops when oldest candle stops moving back. Reason: live ticks keep adding new candles. Rejected: stop on total count. [code]
 - 2026-11-29: Pattern images saved via `<a download>` to Downloads folder. Reason: no extra permission. Rejected: chrome.downloads API with subfolder. [code]
 - 2026-11-29: Order block = last opposite candle before a >=2 ATR 3-candle move; removed when price closes through it. [code]
+- 2026-11-29: ML on local Python server (LightGBM + PyTorch LSTM), not in browser. Reason: user choice; stronger libraries. Rejected: TensorFlow.js in extension, both. [chat]
+- 2026-11-29: AI signal used only if best model's lower-bound win-rate > break-even; else pattern rules. Reason: avoid noise. Rejected: always trust AI. [code]
+- 2026-11-29: Extension calls server through background service worker. Reason: content script CORS/mixed content. Rejected: fetch from content script. [code]

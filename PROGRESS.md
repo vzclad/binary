@@ -9,6 +9,7 @@
 - 2026-11-29: Pushed to branch `feature/pattern-bot`. [code]
 - 2026-11-29: Patterns 1-5 candles, engulfing, supply/demand order blocks, min 3 repeats/week filter, 2 families (candle / combo). [code]
 - 2026-11-29: "Save images" button: PNG per validated pattern, name `pair_tf_yyyy-mm-dd_HHMM_dir_family_key.png`; e2e saved 24 images. [code]
+- 2026-11-29: Python ML server: LightGBM + LSTM, best model per pair/TF chosen on validation; panel "AI server" toggle; e2e: LSTM trained + live /predict. [code]
 
 ## In-progress
 - None.
@@ -17,13 +18,15 @@
 1. Test on real Quotex demo: data parsing, pair name, chart scroll, Buy/Sell buttons. [unverified]
 2. Test on real IQ Option demo (asset id → pair name mapping). [unverified]
 3. Auto-trade: set expiry time on platform before clicking. [code]
-4. Merge `feature/pattern-bot` into main. [chat]
+4. ML: pick threshold on separate validation slice; walk-forward retrain. [code]
+5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
+- ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
+- Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]
 - Live pending-signal results use candle times; not checked on real data. [unverified]
 - `test/e2e.js` can hang on `ctx.close()`; now forced exit. [code]
 
 ## Open questions
-- Add ML / neural network model? Server (Python) or in-browser? [chat]
 - Real platform WebSocket formats differ from parser guesses? [unverified]
 - Allow auto-trade on real account ever? (currently demo-only) [chat]

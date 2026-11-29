@@ -22,6 +22,8 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 30000 });
   console.log('status:', await page.textContent('#bb-status'));
   console.log('model:', await page.textContent('#bb-model'));
+  await page.waitForFunction(() => /AI best|AI:|offline/.test(document.querySelector('#bb-ai').textContent), null, { timeout: 120000 });
+  console.log('ai:', await page.textContent('#bb-ai'));
   const dl = []; page.on('download', d => dl.push(d.suggestedFilename()));
   await page.click('#bb-img'); await page.waitForTimeout(6000);
   console.log('images:', dl.length, dl[0]);

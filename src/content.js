@@ -15,7 +15,7 @@
   const models = {};       // `${asset}|${tf}` -> model
   const pending = [];      // signals waiting for result
   const live = { w: 0, l: 0 };
-  let settings = { enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
+  let settings = { ml: true, mlUrl: 'http://127.0.0.1:8765', enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
   let learning = false;
 
   const keyOf = (asset, tf) => `${PLATFORM}|${asset}|${tf}`;
@@ -130,6 +130,7 @@
       models[keyOf(asset, tf)] = model;
       storage.set({ ['m:' + keyOf(asset, tf)]: model });
       const r = model.report;
+      if (settings.ml) mlTrain(asset, tf, candles);
       status(`Trained ${asset} ${tf}s: ${r.rules} rules (candle ${r.candleRules}, combo ${r.comboRules}), ${r.validated} validated. ` +
         `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%).`);
     } catch (e) {
@@ -150,7 +151,12 @@
     if (model && closedCount[k] % 50 === 0 && candles.length > 200) {
       try { models[k] = E.learn(candles, tf, model.opts); storage.set({ ['m:' + k]: models[k] }); } catch (e) { /* ignore */ }
     }
-    const sig = E.signal(models[k], candles);
+    let sig = E.signal(models[k], candles);
+    if (settings.ml) {
+      const ai = await ml('/predict', { platform: PLATFORM, pair: asset, tf, candles: candles.slice(-300) });
+      if (ai && ai.signal) sig = { dir: ai.signal, h: ai.h, expirySec: ai.expirySec, wr: ai.val_winrate, n: ai.val_trades,
+        oosWinRate: ai.val_winrate, describe: `AI ${ai.model} (p=${ai.prob.toFixed(2)})`, key: 'ai' };
+    }
     showSignal(asset, tf, sig, candles[candles.length - 1]);
   }
 
@@ -213,6 +219,7 @@
       <div id="bb-signal" class="bb-signal">WAIT</div>
       <div id="bb-reason" class="bb-reason">–</div>
       <div class="bb-box"><div class="bb-label">MODEL (this pair / timeframe)</div><div id="bb-model">–</div></div>
+      <div class="bb-box"><div class="bb-label">AI MODEL (server)</div><div id="bb-ai">–</div></div>
       <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div></div>
       <div id="bb-status" class="bb-status">Waiting for chart data…</div>
       <div class="bb-row">
@@ -224,6 +231,7 @@
       <div class="bb-row bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
         <label><input type="checkbox" id="bb-auto"> Auto-trade (demo)</label>
+        <label><input type="checkbox" id="bb-ml"> AI server</label>
       </div>
       <pre id="bb-rules-list" hidden></pre>
     </div>`;
@@ -244,6 +252,7 @@
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
     $('#bb-voice').onchange = e => save({ voice: e.target.checked });
     $('#bb-auto').onchange = e => save({ autoTrade: e.target.checked });
+    $('#bb-ml').onchange = e => save({ ml: e.target.checked });
     setInterval(render, 2000);
     render();
   }
@@ -293,6 +302,7 @@
     if (!settings.enabled) { $('#bb-signal').textContent = 'STOPPED'; $('#bb-signal').className = 'bb-signal'; }
     $('#bb-voice').checked = settings.voice;
     $('#bb-auto').checked = settings.autoTrade;
+    $('#bb-ml').checked = settings.ml;
     $('#bb-learn').textContent = learning ? 'Stop' : 'Learn history';
     if (asset) {
       loadModel(asset, tf);
@@ -302,6 +312,28 @@
     }
     const t = live.w + live.l;
     $('#bb-live').textContent = t ? `${live.w} win / ${live.l} loss (${(live.w / t * 100).toFixed(0)}%)` : 'No closed signals yet';
+  }
+
+  // ---------- ML server (LightGBM / LSTM) ----------
+  function ml(path, body) {
+    return new Promise(res => {
+      try {
+        chrome.runtime.sendMessage({ type: 'ml', url: settings.mlUrl, path, body }, r => {
+          if (chrome.runtime.lastError || !r || !r.ok) return res(null);
+          res(r.data);
+        });
+      } catch (e) { res(null); }
+    });
+  }
+  const aiInfo = {};
+  async function mlTrain(asset, tf, candles) {
+    $('#bb-ai').textContent = 'AI server training…';
+    const m = await ml('/train', { platform: PLATFORM, pair: asset, tf, candles, payout: readPayout() });
+    if (!m) { $('#bb-ai').textContent = 'AI server offline (server/run.bat chalayein)'; return; }
+    const b = m.best;
+    aiInfo[keyOf(asset, tf)] = $('#bb-ai').textContent = b
+      ? `AI best: ${b.model} ${fmtSec(b.h * tf)} · test ${(b.winrate * 100).toFixed(1)}% on ${b.trades} · ${b.edge ? 'EDGE' : 'no edge'}`
+      : 'AI: koi model kaam ka nahi nikla';
   }
 
   // ---------- pattern images ----------
