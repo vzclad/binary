@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
   console.log('model:', await page.textContent('#bb-model'));
   await page.waitForTimeout(1500); console.log('server in panel:', await page.textContent('#bb-srv'));
   await page.click('#bb-learn');
-  await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 30000 });
+  await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 150000 });
   console.log('status:', await page.textContent('#bb-status'));
   console.log('model:', await page.textContent('#bb-model'));
   await page.waitForFunction(() => /AI best|AI:|offline/.test(document.querySelector('#bb-ai').textContent), null, { timeout: 120000 });

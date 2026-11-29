@@ -4,7 +4,7 @@
 #binary-bot-panel #bb-min{cursor:pointer;padding:0 4px}
 #binary-bot-panel.min .bb-body{display:none}
 #binary-bot-panel .bb-body{padding:8px}
-#binary-bot-panel .bb-row{display:flex;gap:6px;margin:6px 0}
+#binary-bot-panel .bb-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 #binary-bot-panel select,#binary-bot-panel button{flex:1;background:#141c33;color:#dfe6f3;border:1px solid #2c3a66;border-radius:6px;padding:5px;font-size:12px;cursor:pointer}
 #binary-bot-panel button:hover{border-color:#4a7dff}
 #binary-bot-panel .bb-signal{text-align:center;font-size:24px;font-weight:800;letter-spacing:3px;padding:12px 0;color:#8fa3c7}

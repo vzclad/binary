@@ -14,6 +14,7 @@
 - 2026-11-29: Server GUI (extension connected, PASS/FAIL logs, trained models), panel+popup show server CONNECTED/OFFLINE, root run.bat, docs/USAGE.md. e2e passed. [code]
 - 2026-11-29: Extension files moved to `extension/` folder (load this in Chrome). Tests pass. [code]
 - 2026-11-29: run.bat fix: quoted paths (spaces), Python via `py -3` or `python`, clear install steps. [code]
+- 2026-11-29: Learn history: slower scroll (waits up to 5s per step), tick-history `[[t,price]]` parsing, Debug button (saves WS samples JSON). [code]
 
 ## In-progress
 - None.
@@ -26,6 +27,7 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
+- Real Quotex 15s: history not loaded, only 44 live candles → "Need at least 150 candles". Waiting for user debug file. [chat]
 - run.bat not tested on Windows after fix; user saw "path not found" + "Python nahi mila" on old version. [chat]
 - ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
 - Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]

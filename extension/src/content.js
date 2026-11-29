@@ -30,7 +30,9 @@
     if (ev.source !== window || !d || d.__binaryBot !== 'ws' || d.dir !== 'in') return;
     const res = AD.parse(d.text);
     if (!res) return;
+    debugCapture(d.text, res);
     for (const t of res.ticks) onTick(t.asset, t.t, t.p);
+    for (const h of res.histTicks || []) if (h.asset) onHistTicks(h.asset, h.list);
     for (const s of res.series) if (s.asset && s.tf > 0) onSeries(s.asset, s.tf, s.list, s.live);
   });
 
@@ -48,6 +50,40 @@
     if (!isLive) lastHistTf[asset] = tf;
     else lastTick[asset] = Date.now();
     if (!isLive) { lastNewHistory = Date.now(); saveSoon(asset, tf); }
+  }
+
+  // history sent as ticks -> candles for every timeframe
+  function onHistTicks(asset, ticks) {
+    ticks.sort((a, b) => a.t - b.t);
+    for (const tf of TFS) {
+      const m = new Map();
+      for (const k of ticks) {
+        const bt = Math.floor(k.t / tf) * tf, c = m.get(bt);
+        if (!c) m.set(bt, { t: bt, o: k.p, h: k.p, l: k.p, c: k.p });
+        else { c.h = Math.max(c.h, k.p); c.l = Math.min(c.l, k.p); c.c = k.p; }
+      }
+      const list = Array.from(m.values());
+      const cur = series(asset, tf);
+      // keep the live (last) candle from ticks; history fills the past
+      store[asset][tf] = E.mergeCandles(list, cur).slice(-MAX_CANDLES);
+      saveSoon(asset, tf);
+    }
+    lastNewHistory = Date.now();
+  }
+
+  // ---------- debug capture (to fix parsers for real platforms) ----------
+  const dbg = [];
+  function debugCapture(text, res) {
+    const found = res.ticks.length + res.series.length + (res.histTicks || []).length;
+    if (dbg.length >= 300 && !found) return;
+    dbg.push({ at: Date.now(), len: text.length, sample: text.slice(0, 3000),
+      parsed: { ticks: res.ticks.length, series: res.series.map(x => [x.asset, x.tf, x.list.length]), histTicks: (res.histTicks || []).map(x => [x.asset, x.list.length]) } });
+    if (dbg.length > 400) dbg.splice(0, dbg.length - 400);
+  }
+  function saveDebug() {
+    const blob = new Blob([JSON.stringify({ platform: PLATFORM, url: location.pathname, pair: AD.currentPair(), assets: assets().map(a => [a, Object.keys(store[a]).map(tf => tf + ':' + store[a][tf].length).join(' ')]), messages: dbg }, null, 1)], { type: 'application/json' });
+    download(URL.createObjectURL(blob), `debug_${PLATFORM}_${stamp(Date.now() / 1000)}.json`);
+    status('Debug file Downloads mein save hui. Ye file bhejein.');
   }
 
   // build candles of every timeframe from ticks
@@ -116,9 +152,11 @@
       // progress = oldest candle time moving back (live ticks only add new candles at the end)
       const oldest = () => (series(asset, tf)[0] || {}).t || Infinity;
       let stale = 0, before = oldest();
-      for (let i = 0; i < 300 && learning && stale < 6; i++) {
+      for (let i = 0; i < 300 && learning && stale < 8; i++) {
         AD.dragChart();
-        await sleep(900);
+        // wait up to 5s for the platform to send older candles
+        for (let w = 0; w < 10 && oldest() >= before; w++) await sleep(500);
+        await sleep(700);
         const now = oldest();
         status(`History scroll... ${series(asset, tf).length} candles (${tf}s)`);
         if (now < before) { stale = 0; before = now; } else stale++;
@@ -135,7 +173,7 @@
       status(`Trained ${asset} ${tf}s: ${r.rules} rules (candle ${r.candleRules}, combo ${r.comboRules}), ${r.validated} validated. ` +
         `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%).`);
     } catch (e) {
-      status('Learning failed: ' + e.message);
+      status('Learning failed: ' + e.message + '. History load nahi hui: "Debug" dabayein aur file bhejein.');
     } finally { learning = false; render(); }
   }
 
@@ -233,6 +271,7 @@
         <button id="bb-analyze">Analyze</button>
         <button id="bb-rules">Rules</button>
         <button id="bb-img">Save images</button>
+        <button id="bb-dbg">Debug</button>
       </div>
       <div class="bb-row bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
@@ -254,6 +293,7 @@
     $('#bb-analyze').onclick = analyzeNow;
     $('#bb-rules').onclick = toggleRules;
     $('#bb-img').onclick = saveImages;
+    $('#bb-dbg').onclick = saveDebug;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
     $('#bb-voice').onchange = e => save({ voice: e.target.checked });

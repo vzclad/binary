@@ -55,7 +55,7 @@
 
   /** Walk any JSON and collect candle arrays + ticks. */
   function genericExtract(json, hint) {
-    const out = { ticks: [], series: [] };
+    const out = { ticks: [], series: [], histTicks: [] };
     const seen = new Set();
     (function walk(node, asset, depth) {
       if (!node || typeof node !== 'object' || depth > 8 || seen.has(node)) return;
@@ -67,6 +67,11 @@
       }
       const tick = arrTick(node);
       if (tick) { out.ticks.push(tick); return; }
+      // tick history: [[time, price], ...] (Quotex sends history as ticks)
+      if (node.length >= 5 && node.every(x => Array.isArray(x) && x.length >= 2 && x.length <= 3 && +x[0] > 1e9 && +x[1] > 0 && typeof x[0] !== 'string')) {
+        out.histTicks.push({ asset: asset != null ? String(asset) : hint || null, list: node.map(x => ({ t: sec(+x[0]), p: +x[1] })) });
+        return;
+      }
       // array of candles?
       if (node.length >= 3) {
         const cs = [];
