@@ -7,8 +7,12 @@ rem ---- Python dhoondo: pehle "py -3", phir "python" ----
 set "PY="
 py -3 --version >nul 2>nul && set "PY=py -3"
 if not defined PY (python --version >nul 2>nul && set "PY=python")
+if not defined PY (python3 --version >nul 2>nul && set "PY=python3")
+rem PATH mein na ho to aam install folders dekho
+if not defined PY for /d %%D in ("%LocalAppData%\Programs\Python\Python3*" "%ProgramFiles%\Python3*" "C:\Python3*" "%AppData%\Python\Python3*") do if exist "%%~D\python.exe" set "PY="%%~D\python.exe""
 if not defined PY (
   echo Python 3 nahi mila.
+echo Agar install hai to: Python installer dobara chalayein, "Modify" chunein aur "Add Python to environment variables" tick karein.
   echo 1. https://www.python.org/downloads/ se Python 3.11 ya 3.12 install karein.
   echo 2. Install screen par "Add python.exe to PATH" zaroor tick karein.
   echo 3. Ye window band karke run.bat dobara chalayein.
