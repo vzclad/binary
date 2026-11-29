@@ -1,5 +1,5 @@
 // Run: node test/engine.test.js
-const E = require('../src/engine.js');
+const E = require('../extension/src/engine.js');
 const assert = require('assert');
 
 function rng(seed) { return () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296; }

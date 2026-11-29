@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => {
-  const ext = require('path').resolve(__dirname, '..');
+  const ext = require('path').resolve(__dirname, '..', 'extension');
   const ctx = await chromium.launchPersistentContext('', { acceptDownloads: true, headless: true, channel: 'chromium', args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   let n = 0;
   await ctx.routeWebSocket(/.*/, ws => {

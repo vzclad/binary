@@ -13,20 +13,20 @@
 - Tests: Node (`node test/...`), Playwright + preinstalled Chromium for e2e, Python for server. [code]
 
 ## Architecture
-- `src/inject.js` (page world, `document_start`): wraps `window.WebSocket`, forwards message text via `window.postMessage`. [code]
-- `src/parsers.js`: heuristic JSON parsing of ticks/candles + platform adapters (`quotex`, `iqoption`, `generic`): parse, current pair, demo check, Buy/Sell buttons, chart drag. [code]
-- `src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
-- `src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
-- `src/background.js`: service worker, proxies extension → ML server calls. [code]
+- `extension/src/inject.js` (page world, `document_start`): wraps `window.WebSocket`, forwards message text via `window.postMessage`. [code]
+- `extension/src/parsers.js`: heuristic JSON parsing of ticks/candles + platform adapters (`quotex`, `iqoption`, `generic`): parse, current pair, demo check, Buy/Sell buttons, chart drag. [code]
+- `extension/src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
+- `extension/src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
+- `extension/src/background.js`: service worker, proxies extension → ML server calls. [code]
 - `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 70/30 compare, confidence threshold, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/ping`, `/result`, `/status`, GUI at `/` from `gui.html`). [code]
-- `popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
+- `extension/popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
 - Storage keys: `settings`, `c:<platform>|<asset>|<tf>` (candles), `m:<platform>|<asset>|<tf>` (model). [code]
 
 ## Folder structure
 ```
-manifest.json
-popup.html, popup.js
-src/    inject.js  parsers.js  engine.js  content.js  background.js  panel.css
+extension/            ← Chrome mein yahi folder load hota hai
+  manifest.json  popup.html  popup.js
+  src/  inject.js  parsers.js  engine.js  content.js  background.js  panel.css
 run.bat (root: starts server)  README.md
 server/ app.py  models.py  features.py  gui.html  requirements.txt  run.bat  run.sh
 test/   engine.test.js  e2e.js  test_server.py
@@ -35,7 +35,7 @@ PROGRESS.md
 ```
 
 ## Run / test
-- Load: `chrome://extensions` → Developer mode → Load unpacked → repo folder. [code]
+- Load: `chrome://extensions` → Developer mode → Load unpacked → `extension/` folder. [code]
 - Engine test: `node test/engine.test.js` [code]
 - User guide: `docs/USAGE.md`. [code]
 - ML server: Windows `run.bat` (root) or `server\run.bat`; GUI http://127.0.0.1:8765/ (`NO_BROWSER=1` to skip opening). [code]
@@ -46,7 +46,7 @@ PROGRESS.md
 ## Conventions
 - No dependencies, no bundler; files load in manifest order (engine, parsers, content).
 - Shared modules use the `module.exports` / `self.X` dual pattern.
-- Platform-specific logic only in adapters in `src/parsers.js`.
+- Platform-specific logic only in adapters in `extension/src/parsers.js`.
 - UI text Roman Urdu/English mix is fine.
 
 ## Rules / do-nots

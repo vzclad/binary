@@ -6,7 +6,7 @@
    - Install karte waqt **"Add Python to PATH"** zaroor tick karein.
 3. Chrome mein extension lagayein:
    - `chrome://extensions` kholein → upar right **Developer mode** ON.
-   - **Load unpacked** → repo wala folder (jis mein `manifest.json` hai) select karein.
+   - **Load unpacked** → repo ke andar **`extension`** folder select karein.
    - Toolbar mein puzzle icon → **Binary Pattern Bot** ko pin kar dein.
 
 ## 2. Server chalana (AI ke liye)
