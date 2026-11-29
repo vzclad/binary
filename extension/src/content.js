@@ -27,9 +27,12 @@
   // ---------- data in ----------
   window.addEventListener('message', ev => {
     const d = ev.data;
-    if (ev.source !== window || !d || d.__binaryBot !== 'ws' || d.dir !== 'in') return;
-    const res = AD.parse(d.text);
-    if (!res) return;
+    if (ev.source !== window || !d || d.__binaryBot !== 'ws') return;
+    if (d.dir === 'out') { // requests the platform sends (history/load etc.), only for Debug file; skip auth messages
+      if (!/auth|token|session|password/i.test(d.text)) debugCapture('OUT ' + d.text, { ticks: [], series: [], histTicks: [] }, true);
+      return;
+    }
+    const res = AD.parse(d.text) || { ticks: [], series: [], histTicks: [] };
     debugCapture(d.text, res);
     for (const t of res.ticks) onTick(t.asset, t.t, t.p);
     for (const h of res.histTicks || []) if (h.asset) onHistTicks(h.asset, h.list);
@@ -73,8 +76,8 @@
 
   // ---------- debug capture (to fix parsers for real platforms) ----------
   const dbg = [];
-  function debugCapture(text, res) {
-    const found = res.ticks.length + res.series.length + (res.histTicks || []).length;
+  function debugCapture(text, res, keep) {
+    const found = keep || res.ticks.length + res.series.length + (res.histTicks || []).length;
     if (dbg.length >= 300 && !found) return;
     dbg.push({ at: Date.now(), len: text.length, sample: text.slice(0, 3000),
       parsed: { ticks: res.ticks.length, series: res.series.map(x => [x.asset, x.tf, x.list.length]), histTicks: (res.histTicks || []).map(x => [x.asset, x.list.length]) } });
