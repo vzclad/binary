@@ -15,6 +15,8 @@
 - 2026-11-29: Extension files moved to `extension/` folder (load this in Chrome). Tests pass. [code]
 - 2026-11-29: run.bat fix: quoted paths (spaces), Python via `py -3` or `python`, clear install steps. [code]
 - 2026-11-29: Learn history: slower scroll (waits up to 5s per step), tick-history `[[t,price]]` parsing, Debug button (saves WS samples JSON). [code]
+- 2026-11-29: Windows confirmed: run.bat installs + server runs, extension connects, XAUUSD 1m trained on 20000 candles (LightGBM edge 60.5%). [chat]
+- 2026-11-29: Server log: hide WebSocket-upgrade warnings (other program on port 8765) + WinError 10054 noise. [code]
 
 ## In-progress
 - None.

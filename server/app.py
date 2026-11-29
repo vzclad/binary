@@ -1,5 +1,6 @@
 """Local ML server + small GUI. Run: python app.py  (127.0.0.1:8765 only). GUI: http://127.0.0.1:8765/"""
 import collections
+import logging
 import os
 import threading
 import time
@@ -127,7 +128,24 @@ def result(r: dict):
     return {"ok": True}
 
 
+class _Quiet(logging.Filter):
+    """Hide noise: other programs trying WebSocket on our port, Windows connection-reset spam."""
+    warned = False
+
+    def filter(self, rec):
+        msg = rec.getMessage()
+        if "upgrade request" in msg or "WebSocket library" in msg:
+            if not _Quiet.warned:
+                _Quiet.warned = True
+                log("INFO", "Koi aur program (shayad purana bot extension) port 8765 par WebSocket try kar raha hai. Ignore kiya.")
+            return False
+        return "WinError 10054" not in msg and "_call_connection_lost" not in msg
+
+
 if __name__ == "__main__":
+    for name in ("uvicorn.error", "asyncio"):
+        logging.getLogger(name).addFilter(_Quiet())
+    logging.getLogger("asyncio").setLevel(logging.CRITICAL)
     log("INFO", "Server started on http://127.0.0.1:8765")
     if not os.environ.get("NO_BROWSER"):
         threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8765/")).start()
