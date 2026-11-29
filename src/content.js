@@ -191,6 +191,7 @@
       history.unshift({ at: s.at, asset, tf, dir: s.dir, exp: s.exp, src: s.src, res });
       history.length = Math.min(history.length, 20);
       storage.set({ history });
+      if (settings.ml) ml('/result', Object.assign({}, history[0], { exp: s.exp }));
       render();
     }
   }
@@ -224,7 +225,7 @@
       <div id="bb-signal" class="bb-signal">WAIT</div>
       <div id="bb-reason" class="bb-reason">–</div>
       <div class="bb-box"><div class="bb-label">MODEL (this pair / timeframe)</div><div id="bb-model">–</div></div>
-      <div class="bb-box"><div class="bb-label">AI MODEL (server)</div><div id="bb-ai">–</div></div>
+      <div class="bb-box"><div class="bb-label">AI MODEL (server) · <span id="bb-srv">checking…</span></div><div id="bb-ai">–</div></div>
       <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div><div id="bb-hist" class="bb-hist"></div></div>
       <div id="bb-status" class="bb-status">Waiting for chart data…</div>
       <div class="bb-row">
@@ -336,6 +337,18 @@
     });
   }
   const aiInfo = {};
+  let serverOk = false;
+  async function pingServer() {
+    if (!settings.ml) { serverOk = false; } else {
+      const asset = currentAsset();
+      serverOk = !!(await ml('/ping', { version: chrome.runtime.getManifest().version, platform: AD.name, pair: asset || '', tf: asset ? currentTf(asset) : 0, enabled: settings.enabled }));
+    }
+    const el = $('#bb-srv');
+    el.textContent = !settings.ml ? 'off' : serverOk ? 'CONNECTED' : 'OFFLINE';
+    el.style.color = serverOk ? '#16c172' : '#ff4d4d';
+    storage.set({ serverOk });
+  }
+  setInterval(pingServer, 5000); setTimeout(pingServer, 1000);
   async function mlTrain(asset, tf, candles) {
     $('#bb-ai').textContent = 'AI server training…';
     const m = await ml('/train', { platform: PLATFORM, pair: asset, tf, candles, payout: readPayout() });

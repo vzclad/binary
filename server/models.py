@@ -166,6 +166,14 @@ def train(platform, pair, tf, candles, payout=0.82):
 _cache = {}
 
 
+def load_meta(dirname):
+    mp = os.path.join(MODEL_DIR, dirname, "meta.json")
+    try:
+        return json.load(open(mp))
+    except Exception:
+        return None
+
+
 def load(platform, pair, tf):
     path = model_path(platform, pair, tf)
     if path in _cache:

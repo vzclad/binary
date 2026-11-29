@@ -18,6 +18,7 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(3000); console.log('hook', await page.evaluate(()=>window.__binaryBotHooked), 'panel', await page.evaluate(()=>!!document.querySelector('#binary-bot-panel')));
   await page.waitForTimeout(1500);
   console.log('model:', await page.textContent('#bb-model'));
+  await page.waitForTimeout(1500); console.log('server in panel:', await page.textContent('#bb-srv'));
   await page.click('#bb-learn');
   await page.waitForFunction(() => /Trained|failed/.test(document.querySelector('#bb-status').textContent), null, { timeout: 30000 });
   console.log('status:', await page.textContent('#bb-status'));

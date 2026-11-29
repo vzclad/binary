@@ -18,7 +18,7 @@
 - `src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
 - `src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
 - `src/background.js`: service worker, proxies extension → ML server calls. [code]
-- `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 70/30 compare, confidence threshold, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/health`). [code]
+- `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 70/30 compare, confidence threshold, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/ping`, `/result`, `/status`, GUI at `/` from `gui.html`). [code]
 - `popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
 - Storage keys: `settings`, `c:<platform>|<asset>|<tf>` (candles), `m:<platform>|<asset>|<tf>` (model). [code]
 
@@ -27,16 +27,19 @@
 manifest.json
 popup.html, popup.js
 src/    inject.js  parsers.js  engine.js  content.js  background.js  panel.css
-server/ app.py  models.py  features.py  requirements.txt  run.bat  run.sh
+run.bat (root: starts server)  README.md
+server/ app.py  models.py  features.py  gui.html  requirements.txt  run.bat  run.sh
 test/   engine.test.js  e2e.js  test_server.py
-docs/ DECISIONS.md
+docs/    DECISIONS.md  USAGE.md
 PROGRESS.md
 ```
 
 ## Run / test
 - Load: `chrome://extensions` → Developer mode → Load unpacked → repo folder. [code]
 - Engine test: `node test/engine.test.js` [code]
-- ML server: Windows `server\run.bat`, Linux/Mac `server/run.sh` (creates venv first time). [code]
+- User guide: `docs/USAGE.md`. [code]
+- ML server: Windows `run.bat` (root) or `server\run.bat`; GUI http://127.0.0.1:8765/ (`NO_BROWSER=1` to skip opening). [code]
+- Linux/Mac: `server/run.sh`. First run creates venv + installs packages. [code]
 - Server test: `python test/test_server.py` [code]
 - E2E (fake Quotex page + fake WebSocket; start ML server first for AI part): `node test/e2e.js` [code]
 

@@ -13,3 +13,5 @@
 - 2026-11-29: ML on local Python server (LightGBM + PyTorch LSTM), not in browser. Reason: user choice; stronger libraries. Rejected: TensorFlow.js in extension, both. [chat]
 - 2026-11-29: AI signal used only if best model's lower-bound win-rate > break-even; else pattern rules. Reason: avoid noise. Rejected: always trust AI. [code]
 - 2026-11-29: Extension calls server through background service worker. Reason: content script CORS/mixed content. Rejected: fetch from content script. [code]
+- 2026-11-29: Server GUI is a web page served by FastAPI, opened in browser. Reason: no extra GUI library, works everywhere. Rejected: Tkinter / desktop app. [code]
+- 2026-11-29: Connection check = extension pings /ping every 5s; server shows connected if ping < 15s old. [code]

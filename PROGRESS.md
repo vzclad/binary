@@ -11,6 +11,7 @@
 - 2026-11-29: "Save images" button: PNG per validated pattern, name `pair_tf_yyyy-mm-dd_HHMM_dir_family_key.png`; e2e saved 24 images. [code]
 - 2026-11-29: Python ML server: LightGBM + LSTM, best model per pair/TF chosen on validation; panel "AI server" toggle; e2e: LSTM trained + live /predict. [code]
 - 2026-11-29: Panel list of last 20 signals (time, pair, TF, BUY/SELL, expiry, source, WIN/LOSS), saved in storage. e2e passed. [code]
+- 2026-11-29: Server GUI (extension connected, PASS/FAIL logs, trained models), panel+popup show server CONNECTED/OFFLINE, root run.bat, docs/USAGE.md. e2e passed. [code]
 
 ## In-progress
 - None.
@@ -23,6 +24,7 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
+- run.bat not tested on Windows (written here on Linux). [unverified]
 - ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
 - Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]
 - Live pending-signal results use candle times; not checked on real data. [unverified]

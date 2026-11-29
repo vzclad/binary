@@ -15,3 +15,9 @@ function update(p) {
 chrome.storage.local.get(['settings'], r => show(r.settings || {}));
 $('power').onclick = () => chrome.storage.local.get(['settings'], r => update({ enabled: (r.settings || {}).enabled === false }));
 $('panel').onclick = () => chrome.storage.local.get(['settings'], r => update({ panel: (r.settings || {}).panel === false }));
+
+chrome.runtime.sendMessage({ type: 'ml', url: 'http://127.0.0.1:8765', path: '/health' }, r => {
+  const ok = r && r.ok;
+  $('srv').textContent = 'Server: ' + (ok ? 'CONNECTED' : 'OFFLINE (run.bat chalayein)');
+  $('srv').style.color = ok ? '#16c172' : '#ff4d4d';
+});

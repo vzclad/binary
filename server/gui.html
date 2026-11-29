@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bot Server</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#0f1424;color:#dfe6f3;font:13px system-ui,Arial}
+header{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid #222b45}
+h1{font-size:16px;margin:0 12px 0 0}
+.pill{padding:4px 10px;border-radius:12px;font-weight:700}
+.ok{background:#0f3d2a;color:#16c172}.bad{background:#4a1520;color:#ff4d4d}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{border:1px solid #222b45;border-radius:8px;padding:10px;min-width:0}
+h2{font-size:12px;color:#e0457b;letter-spacing:1px;margin:0 0 8px}
+#logs{height:60vh;overflow:auto;font:12px ui-monospace,Consolas,monospace}
+.PASS{color:#16c172}.FAIL{color:#ff4d4d}.INFO{color:#8fa3c7}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:left;padding:4px;border-bottom:1px solid #1a2240}
+</style></head><body>
+<header><h1>Binary Pattern Bot · Server</h1>
+<span class="pill ok">Server: RUNNING</span><span id="ext" class="pill bad">Extension: not connected</span>
+<span id="info"></span></header>
+<main>
+<section><h2>LOGS (PASS / FAIL)</h2><div id="logs"></div></section>
+<section><h2>TRAINED MODELS</h2><table><thead><tr><th>Pair</th><th>TF</th><th>Best</th><th>Test win</th><th>Edge</th></tr></thead><tbody id="models"></tbody></table></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function tick() {
+  try {
+    const s = await (await fetch('/status')).json();
+    const e = s.extension;
+    $('ext').className = 'pill ' + (e.connected ? 'ok' : 'bad');
+    $('ext').textContent = 'Extension: ' + (e.connected ? 'CONNECTED' : 'not connected');
+    $('info').textContent = e.connected ? `${e.platform} · ${e.pair || '-'} · ${e.tf}s · engine ${e.enabled ? 'ON' : 'STOPPED'}` : '';
+    const box = $('logs'), atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 5;
+    box.innerHTML = s.logs.map(l => `<div class="${l.level}">${new Date(l.t * 1000).toLocaleTimeString()} ${l.level} ${esc(l.msg)}</div>`).join('');
+    if (atBottom) box.scrollTop = box.scrollHeight;
+    $('models').innerHTML = s.models.map(m => { const b = m.best || {};
+      return `<tr><td>${esc(m.pair)}</td><td>${m.tf}s</td><td>${esc(b.model || '-')} ${b.h ? b.h + ' candles' : ''}</td><td>${b.winrate ? (b.winrate * 100).toFixed(1) + '%' : '-'}</td><td class="${b.edge ? 'PASS' : 'FAIL'}">${b.edge ? 'YES' : 'NO'}</td></tr>`; }).join('');
+  } catch (err) {
+    $('ext').className = 'pill bad'; $('ext').textContent = 'Server offline';
+  }
+}
+tick(); setInterval(tick, 2000);
+</script></body></html>
