@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
   await page.click('#bb-img'); await page.waitForTimeout(6000);
   console.log('images:', dl.length, dl[0]);
   await page.click('#bb-rules'); console.log((await page.textContent('#bb-rules-list')).split('\n').slice(0, 4).join('\n'));
+  await page.waitForTimeout(4000); console.log('live:', await page.textContent('#bb-live')); console.log((await page.innerText('#bb-hist')).split('\n').slice(0, 3).join('\n'));
   await page.click('#bb-power'); await page.waitForTimeout(300);
   console.log('after stop:', await page.textContent('#bb-power'), await page.textContent('#bb-signal'));
   await page.click('#bb-power'); await page.waitForTimeout(300);

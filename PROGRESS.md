@@ -10,6 +10,7 @@
 - 2026-11-29: Patterns 1-5 candles, engulfing, supply/demand order blocks, min 3 repeats/week filter, 2 families (candle / combo). [code]
 - 2026-11-29: "Save images" button: PNG per validated pattern, name `pair_tf_yyyy-mm-dd_HHMM_dir_family_key.png`; e2e saved 24 images. [code]
 - 2026-11-29: Python ML server: LightGBM + LSTM, best model per pair/TF chosen on validation; panel "AI server" toggle; e2e: LSTM trained + live /predict. [code]
+- 2026-11-29: Panel list of last 20 signals (time, pair, TF, BUY/SELL, expiry, source, WIN/LOSS), saved in storage. e2e passed. [code]
 
 ## In-progress
 - None.

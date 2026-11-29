@@ -19,3 +19,6 @@
 #binary-bot-panel .bb-power{flex:none;padding:2px 8px;font-size:11px;border-color:#16c172;color:#16c172}
 #binary-bot-panel.off .bb-power{border-color:#4a7dff;color:#4a7dff}
 #binary-bot-panel.off{border-color:#555;box-shadow:none}
+#binary-bot-panel .bb-hist{max-height:150px;overflow:auto;font-size:10px;margin-top:4px}
+#binary-bot-panel .bb-hist div{padding:1px 0;border-bottom:1px solid #1a2240}
+#binary-bot-panel .bb-hist .win b{color:#16c172}#binary-bot-panel .bb-hist .loss b{color:#ff4d4d}

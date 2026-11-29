@@ -15,13 +15,14 @@
   const models = {};       // `${asset}|${tf}` -> model
   const pending = [];      // signals waiting for result
   const live = { w: 0, l: 0 };
+  let history = []; // last 20 settled signals
   let settings = { ml: true, mlUrl: 'http://127.0.0.1:8765', enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
   let learning = false;
 
   const keyOf = (asset, tf) => `${PLATFORM}|${asset}|${tf}`;
   const storage = chrome.storage.local;
 
-  storage.get(['settings'], r => { if (r.settings) settings = Object.assign(settings, r.settings); render(); });
+  storage.get(['settings', 'history'], r => { if (r.settings) settings = Object.assign(settings, r.settings); history = r.history || []; render(); });
 
   // ---------- data in ----------
   window.addEventListener('message', ev => {
@@ -172,7 +173,8 @@
     $('#bb-reason').textContent = `${sig.describe}  ·  win ${(sig.wr * 100).toFixed(0)}% (n=${sig.n})` +
       (sig.oosWinRate != null ? `, test ${(sig.oosWinRate * 100).toFixed(0)}%` : '');
     if (settings.voice) speak(`${sig.dir === 'BUY' ? 'Buy' : 'Sell'} ${fmtSec(sig.expirySec)}`);
-    pending.push({ asset, tf, dir: sig.dir, entry: lastCandle.c, at: lastCandle.t + tf, until: lastCandle.t + tf + sig.expirySec });
+    pending.push({ asset, tf, dir: sig.dir, entry: lastCandle.c, at: lastCandle.t + tf, until: lastCandle.t + tf + sig.expirySec,
+      exp: sig.expirySec, src: sig.key === 'ai' ? 'AI' : 'pattern' });
     if (settings.autoTrade) autoTrade(sig);
   }
 
@@ -184,8 +186,11 @@
       const done = arr.find(c => c.t + tf === s.until);
       if (!done) continue;
       pending.splice(i, 1);
-      if (done.c === s.entry) continue;
-      ((done.c > s.entry) === (s.dir === 'BUY')) ? live.w++ : live.l++;
+      const res = done.c === s.entry ? 'DRAW' : (done.c > s.entry) === (s.dir === 'BUY') ? 'WIN' : 'LOSS';
+      if (res === 'WIN') live.w++; else if (res === 'LOSS') live.l++;
+      history.unshift({ at: s.at, asset, tf, dir: s.dir, exp: s.exp, src: s.src, res });
+      history.length = Math.min(history.length, 20);
+      storage.set({ history });
       render();
     }
   }
@@ -220,7 +225,7 @@
       <div id="bb-reason" class="bb-reason">–</div>
       <div class="bb-box"><div class="bb-label">MODEL (this pair / timeframe)</div><div id="bb-model">–</div></div>
       <div class="bb-box"><div class="bb-label">AI MODEL (server)</div><div id="bb-ai">–</div></div>
-      <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div></div>
+      <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div><div id="bb-hist" class="bb-hist"></div></div>
       <div id="bb-status" class="bb-status">Waiting for chart data…</div>
       <div class="bb-row">
         <button id="bb-learn">Learn history</button>
@@ -311,6 +316,11 @@
         (m ? `${m.report.validated} validated rules, test ${(m.report.oosWinRate * 100).toFixed(1)}%` : 'not trained');
     }
     const t = live.w + live.l;
+    $('#bb-hist').innerHTML = history.map(h => {
+      const d = new Date(h.at * 1000), tm = d.toTimeString().slice(0, 8);
+      const icon = h.res === 'WIN' ? '✅' : h.res === 'LOSS' ? '❌' : '➖';
+      return `<div class="${h.res.toLowerCase()}">${icon} ${tm} ${h.asset} ${fmtSec(h.tf)} <b>${h.dir}</b> ${fmtSec(h.exp)} · ${h.src} · ${h.res}</div>`;
+    }).join('');
     $('#bb-live').textContent = t ? `${live.w} win / ${live.l} loss (${(live.w / t * 100).toFixed(0)}%)` : 'No closed signals yet';
   }
 
