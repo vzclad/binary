@@ -17,6 +17,7 @@
 - 2026-11-29: Learn history: slower scroll (waits up to 5s per step), tick-history `[[t,price]]` parsing, Debug button (saves WS samples JSON). [code]
 - 2026-11-29: Windows confirmed: run.bat installs + server runs, extension connects, XAUUSD 1m trained on 20000 candles (LightGBM edge 60.5%). [chat]
 - 2026-11-29: Server log: hide WebSocket-upgrade warnings (other program on port 8765) + WinError 10054 noise. [code]
+- 2026-11-29: Server port 8765 → 8799 (8765 used by another program on user PC). [code]
 
 ## In-progress
 - None.

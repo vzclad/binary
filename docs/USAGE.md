@@ -12,7 +12,7 @@
 ## 2. Server chalana (AI ke liye)
 1. Repo folder mein **`run.bat`** par double-click karein.
 2. Pehli dafa packages install honge (5-10 minute). Agli dafa foran chalega.
-3. Browser mein server GUI khud khulega: http://127.0.0.1:8765/
+3. Browser mein server GUI khud khulega: http://127.0.0.1:8799/
    - **Extension: CONNECTED** green ho to extension server se jura hai.
    - **LOGS** mein green = PASS, red = FAIL.
    - **TRAINED MODELS** mein har pair/TF ka best model aur test win-rate.
@@ -48,7 +48,7 @@ Server ke baghair bhi extension chalta hai (sirf pattern engine, AI nahi).
 |---|---|
 | Panel nahi aaya | `chrome://extensions` mein extension ON hai? Page refresh karein. |
 | "Waiting for chart data" | Chart wala page refresh karein (extension page load se pehle lagna chahiye). |
-| Server OFFLINE | `run.bat` chal raha hai? GUI http://127.0.0.1:8765/ khulta hai? |
+| Server OFFLINE | `run.bat` chal raha hai? GUI http://127.0.0.1:8799/ khulta hai? |
 | "Need at least … candles" | Zyada history chahiye: Learn history dobara, ya chota timeframe. |
 | "no edge" / koi validated rule nahi | Is pair/TF par history mein faida-mand pattern nahi mila. Is par trade na karein. |
 | Auto-trade nahi chala | Account DEMO hai? Buy/Sell button mila? Status line dekhein. |

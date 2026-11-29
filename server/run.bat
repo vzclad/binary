@@ -27,7 +27,7 @@ if not exist "venv\Scripts\python.exe" (
   "venv\Scripts\python.exe" -m pip install -r requirements.txt || (echo Install fail hua. Internet check karein. & rmdir /s /q venv & pause & exit /b 1)
 )
 echo.
-echo Server chal raha hai. GUI: http://127.0.0.1:8765/
+echo Server chal raha hai. GUI: http://127.0.0.1:8799/
 echo Band karne ke liye ye window band karein.
 "venv\Scripts\python.exe" app.py
 pause

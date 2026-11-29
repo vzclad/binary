@@ -16,13 +16,13 @@
   const pending = [];      // signals waiting for result
   const live = { w: 0, l: 0 };
   let history = []; // last 20 settled signals
-  let settings = { ml: true, mlUrl: 'http://127.0.0.1:8765', enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
+  let settings = { ml: true, mlUrl: 'http://127.0.0.1:8799', enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
   let learning = false;
 
   const keyOf = (asset, tf) => `${PLATFORM}|${asset}|${tf}`;
   const storage = chrome.storage.local;
 
-  storage.get(['settings', 'history'], r => { if (r.settings) settings = Object.assign(settings, r.settings); history = r.history || []; render(); });
+  storage.get(['settings', 'history'], r => { if (r.settings) settings = Object.assign(settings, r.settings, { mlUrl: 'http://127.0.0.1:8799' }); history = r.history || []; render(); });
 
   // ---------- data in ----------
   window.addEventListener('message', ev => {

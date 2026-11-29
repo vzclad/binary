@@ -1,4 +1,4 @@
-"""Local ML server + small GUI. Run: python app.py  (127.0.0.1:8765 only). GUI: http://127.0.0.1:8765/"""
+"""Local ML server + small GUI. Run: python app.py  (127.0.0.1:8799 only). GUI: http://127.0.0.1:8799/"""
 import collections
 import logging
 import os
@@ -137,7 +137,7 @@ class _Quiet(logging.Filter):
         if "upgrade request" in msg or "WebSocket library" in msg:
             if not _Quiet.warned:
                 _Quiet.warned = True
-                log("INFO", "Koi aur program (shayad purana bot extension) port 8765 par WebSocket try kar raha hai. Ignore kiya.")
+                log("INFO", "Koi aur program (shayad purana bot extension) port 8799 par WebSocket try kar raha hai. Ignore kiya.")
             return False
         return "WinError 10054" not in msg and "_call_connection_lost" not in msg
 
@@ -146,7 +146,7 @@ if __name__ == "__main__":
     for name in ("uvicorn.error", "asyncio"):
         logging.getLogger(name).addFilter(_Quiet())
     logging.getLogger("asyncio").setLevel(logging.CRITICAL)
-    log("INFO", "Server started on http://127.0.0.1:8765")
+    log("INFO", "Server started on http://127.0.0.1:8799")
     if not os.environ.get("NO_BROWSER"):
-        threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8765/")).start()
-    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")
+        threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8799/")).start()
+    uvicorn.run(app, host="127.0.0.1", port=8799, log_level="warning")

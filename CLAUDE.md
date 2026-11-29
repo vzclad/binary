@@ -9,7 +9,7 @@
 ## Tech stack
 - Plain JavaScript, Chrome Manifest V3. No build step, no npm dependencies. [code]
 - Storage: `chrome.storage.local` with `unlimitedStorage`. [code]
-- ML server: Python 3, FastAPI, LightGBM, PyTorch (LSTM), on 127.0.0.1:8765. [code]
+- ML server: Python 3, FastAPI, LightGBM, PyTorch (LSTM), on 127.0.0.1:8799. [code]
 - Tests: Node (`node test/...`), Playwright + preinstalled Chromium for e2e, Python for server. [code]
 
 ## Architecture
@@ -38,7 +38,7 @@ PROGRESS.md
 - Load: `chrome://extensions` → Developer mode → Load unpacked → `extension/` folder. [code]
 - Engine test: `node test/engine.test.js` [code]
 - User guide: `docs/USAGE.md`. [code]
-- ML server: Windows `run.bat` (root) or `server\run.bat`; GUI http://127.0.0.1:8765/ (`NO_BROWSER=1` to skip opening). [code]
+- ML server: Windows `run.bat` (root) or `server\run.bat`; GUI http://127.0.0.1:8799/ (`NO_BROWSER=1` to skip opening). [code]
 - Linux/Mac: `server/run.sh`. First run creates venv + installs packages. [code]
 - Server test: `python test/test_server.py` [code]
 - E2E (fake Quotex page + fake WebSocket; start ML server first for AI part): `node test/e2e.js` [code]
