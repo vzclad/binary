@@ -13,6 +13,7 @@
 - 2026-11-29: Panel list of last 20 signals (time, pair, TF, BUY/SELL, expiry, source, WIN/LOSS), saved in storage. e2e passed. [code]
 - 2026-11-29: Server GUI (extension connected, PASS/FAIL logs, trained models), panel+popup show server CONNECTED/OFFLINE, root run.bat, docs/USAGE.md. e2e passed. [code]
 - 2026-11-29: Extension files moved to `extension/` folder (load this in Chrome). Tests pass. [code]
+- 2026-11-29: run.bat fix: quoted paths (spaces), Python via `py -3` or `python`, clear install steps. [code]
 
 ## In-progress
 - None.
@@ -25,7 +26,7 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
-- run.bat not tested on Windows (written here on Linux). [unverified]
+- run.bat not tested on Windows after fix; user saw "path not found" + "Python nahi mila" on old version. [chat]
 - ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
 - Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]
 - Live pending-signal results use candle times; not checked on real data. [unverified]
