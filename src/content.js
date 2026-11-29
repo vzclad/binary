@@ -1,0 +1,319 @@
+// Content script: collects candles, runs learning, shows the panel, signals, auto-trade.
+(function () {
+  'use strict';
+  if (window.top !== window) return;
+  const E = window.BinaryEngine, P = window.BinaryParsers;
+  const AD = P.pickAdapter(location.hostname);
+  const PLATFORM = AD.id;
+  const TFS = [5, 10, 15, 30, 60, 120, 300, 600, 900];
+  const MAX_CANDLES = 20000;
+
+  // ---------- state ----------
+  const store = {};        // asset -> tf -> [candles]
+  const lastTick = {};     // asset -> time of last tick
+  const lastHistTf = {};   // asset -> tf of last received history
+  const models = {};       // `${asset}|${tf}` -> model
+  const pending = [];      // signals waiting for result
+  const live = { w: 0, l: 0 };
+  let settings = { enabled: true, panel: true, pair: 'auto', tf: 'auto', voice: true, autoTrade: false, amountNote: '', minWr: 0.6 };
+  let learning = false;
+
+  const keyOf = (asset, tf) => `${PLATFORM}|${asset}|${tf}`;
+  const storage = chrome.storage.local;
+
+  storage.get(['settings'], r => { if (r.settings) settings = Object.assign(settings, r.settings); render(); });
+
+  // ---------- data in ----------
+  window.addEventListener('message', ev => {
+    const d = ev.data;
+    if (ev.source !== window || !d || d.__binaryBot !== 'ws' || d.dir !== 'in') return;
+    const res = AD.parse(d.text);
+    if (!res) return;
+    for (const t of res.ticks) onTick(t.asset, t.t, t.p);
+    for (const s of res.series) if (s.asset && s.tf > 0) onSeries(s.asset, s.tf, s.list, s.live);
+  });
+
+  function series(asset, tf) {
+    store[asset] = store[asset] || {};
+    return store[asset][tf] = store[asset][tf] || [];
+  }
+
+  function onSeries(asset, tf, list, isLive) {
+    const cur = series(asset, tf);
+    const prevLast = cur.length ? cur[cur.length - 1].t : null;
+    if (isLive && prevLast != null && list[list.length - 1].t > prevLast) setTimeout(() => onCandleClosed(asset, tf), 0);
+    const merged = E.mergeCandles(cur, list);
+    store[asset][tf] = merged.slice(-MAX_CANDLES);
+    if (!isLive) lastHistTf[asset] = tf;
+    else lastTick[asset] = Date.now();
+    if (!isLive) { lastNewHistory = Date.now(); saveSoon(asset, tf); }
+  }
+
+  // build candles of every timeframe from ticks
+  const closedAt = {};
+  function onTick(asset, t, p) {
+    lastTick[asset] = Date.now();
+    for (const tf of TFS) {
+      const arr = series(asset, tf);
+      const bt = Math.floor(t / tf) * tf;
+      const last = arr[arr.length - 1];
+      if (last && last.t === bt) { last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); last.c = p; }
+      else if (!last || bt > last.t) {
+        arr.push({ t: bt, o: last ? last.c : p, h: p, l: p, c: p });
+        if (arr.length > MAX_CANDLES) arr.shift();
+        if (last) onCandleClosed(asset, tf);
+      }
+    }
+  }
+
+  // ---------- persistence ----------
+  const saveTimers = {};
+  function saveSoon(asset, tf) {
+    clearTimeout(saveTimers[asset + tf]);
+    saveTimers[asset + tf] = setTimeout(() => storage.set({ ['c:' + keyOf(asset, tf)]: store[asset][tf] }), 3000);
+  }
+  function loadCandles(asset, tf) {
+    return new Promise(res => storage.get(['c:' + keyOf(asset, tf)], r => {
+      const saved = r['c:' + keyOf(asset, tf)];
+      if (saved) store[asset][tf] = E.mergeCandles(saved, series(asset, tf));
+      res(store[asset][tf]);
+    }));
+  }
+  function loadModel(asset, tf) {
+    const k = keyOf(asset, tf);
+    if (models[k] !== undefined) return Promise.resolve(models[k]);
+    return new Promise(res => storage.get(['m:' + k], r => { models[k] = r['m:' + k] || null; res(models[k]); }));
+  }
+
+  // ---------- current pair / timeframe ----------
+  function assets() { return Object.keys(store); }
+  function currentAsset() {
+    if (settings.pair !== 'auto') return settings.pair;
+    const dom = P.norm(AD.currentPair());
+    if (dom) {
+      const hit = assets().find(a => P.norm(a) === dom) || assets().find(a => dom.includes(P.norm(a)) || P.norm(a).includes(dom));
+      if (hit) return hit;
+    }
+    return assets().sort((a, b) => (lastTick[b] || 0) - (lastTick[a] || 0))[0] || null;
+  }
+  function currentTf(asset) {
+    if (settings.tf !== 'auto') return +settings.tf;
+    return lastHistTf[asset] || 60;
+  }
+
+  // ---------- learning ----------
+  let lastNewHistory = 0;
+  async function learnHistory() {
+    if (learning) return;
+    const asset = currentAsset();
+    if (!asset) return status('No price data yet. Chart open karein aur thora wait karein.');
+    const tf = currentTf(asset);
+    learning = true; render();
+    try {
+      await loadCandles(asset, tf);
+      // scroll back through history until the platform stops sending older candles
+      // progress = oldest candle time moving back (live ticks only add new candles at the end)
+      const oldest = () => (series(asset, tf)[0] || {}).t || Infinity;
+      let stale = 0, before = oldest();
+      for (let i = 0; i < 300 && learning && stale < 6; i++) {
+        AD.dragChart();
+        await sleep(900);
+        const now = oldest();
+        status(`History scroll... ${series(asset, tf).length} candles (${tf}s)`);
+        if (now < before) { stale = 0; before = now; } else stale++;
+      }
+      const candles = series(asset, tf);
+      saveSoon(asset, tf);
+      status(`Learning on ${candles.length} candles...`);
+      await sleep(50);
+      const model = E.learn(candles, tf, { payout: readPayout() });
+      models[keyOf(asset, tf)] = model;
+      storage.set({ ['m:' + keyOf(asset, tf)]: model });
+      const r = model.report;
+      status(`Trained ${asset} ${tf}s: ${r.rules} rules, ${r.validated} validated. ` +
+        `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%).`);
+    } catch (e) {
+      status('Learning failed: ' + e.message);
+    } finally { learning = false; render(); }
+  }
+
+  // self learning: retrain automatically every 50 new closed candles
+  const closedCount = {};
+  async function onCandleClosed(asset, tf) {
+    if (!settings.enabled) return;
+    const k = keyOf(asset, tf);
+    closedCount[k] = (closedCount[k] || 0) + 1;
+    settle(asset, tf);
+    if (asset !== currentAsset() || tf !== currentTf(asset)) return;
+    const model = await loadModel(asset, tf);
+    const candles = series(asset, tf).slice(0, -1); // only closed candles
+    if (model && closedCount[k] % 50 === 0 && candles.length > 200) {
+      try { models[k] = E.learn(candles, tf, model.opts); storage.set({ ['m:' + k]: models[k] }); } catch (e) { /* ignore */ }
+    }
+    const sig = E.signal(models[k], candles);
+    showSignal(asset, tf, sig, candles[candles.length - 1]);
+  }
+
+  // ---------- signals & results ----------
+  function showSignal(asset, tf, sig, lastCandle) {
+    const box = $('#bb-signal');
+    if (!sig || (sig.oosWinRate != null && sig.oosWinRate < settings.minWr)) {
+      box.textContent = 'WAIT'; box.className = 'bb-signal'; $('#bb-reason').textContent = '–';
+      return;
+    }
+    box.textContent = `${sig.dir}  ${fmtSec(sig.expirySec)}`;
+    box.className = 'bb-signal ' + (sig.dir === 'BUY' ? 'buy' : 'sell');
+    $('#bb-reason').textContent = `${sig.describe}  ·  win ${(sig.wr * 100).toFixed(0)}% (n=${sig.n})` +
+      (sig.oosWinRate != null ? `, test ${(sig.oosWinRate * 100).toFixed(0)}%` : '');
+    if (settings.voice) speak(`${sig.dir === 'BUY' ? 'Buy' : 'Sell'} ${fmtSec(sig.expirySec)}`);
+    pending.push({ asset, tf, dir: sig.dir, entry: lastCandle.c, at: lastCandle.t + tf, until: lastCandle.t + tf + sig.expirySec });
+    if (settings.autoTrade) autoTrade(sig);
+  }
+
+  function settle(asset, tf) {
+    const arr = series(asset, tf);
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const s = pending[i];
+      if (s.asset !== asset || s.tf !== tf) continue;
+      const done = arr.find(c => c.t + tf === s.until);
+      if (!done) continue;
+      pending.splice(i, 1);
+      if (done.c === s.entry) continue;
+      ((done.c > s.entry) === (s.dir === 'BUY')) ? live.w++ : live.l++;
+      render();
+    }
+  }
+
+  // ---------- auto trade ----------
+  let lastTradeAt = 0;
+  function autoTrade(sig) {
+    if (!settings.enabled) return;
+    if (!AD.isDemo()) { status('Auto-trade sirf DEMO account par chalta hai. Real account detect hua, trade skip.'); return; }
+    if (Date.now() - lastTradeAt < 3000) return;
+    const btn = sig.dir === 'BUY' ? AD.buyButton() : AD.sellButton();
+    if (!btn) return status('Buy/Sell button nahi mila.');
+    lastTradeAt = Date.now();
+    btn.click();
+    status(`Auto-trade: ${sig.dir} clicked (platform par expiry ${fmtSec(sig.expirySec)} set honi chahiye).`);
+  }
+
+  function readPayout() {
+    const m = document.body.innerText.slice(0, 20000).match(/(\d{2})\s?%/g);
+    const vals = (m || []).map(x => parseInt(x, 10)).filter(v => v >= 50 && v <= 100);
+    return vals.length ? Math.max(...vals) / 100 : 0.8;
+  }
+
+  // ---------- UI ----------
+  const panel = document.createElement('div');
+  panel.id = 'binary-bot-panel';
+  panel.innerHTML = `
+    <div class="bb-head"><b>AI Robot · ${AD.name}</b><span><button id="bb-power" class="bb-power">■ Stop</button> <span id="bb-min">—</span></span></div>
+    <div class="bb-body">
+      <div class="bb-row"><select id="bb-pair"></select><select id="bb-tf"></select></div>
+      <div id="bb-signal" class="bb-signal">WAIT</div>
+      <div id="bb-reason" class="bb-reason">–</div>
+      <div class="bb-box"><div class="bb-label">MODEL (this pair / timeframe)</div><div id="bb-model">–</div></div>
+      <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div></div>
+      <div id="bb-status" class="bb-status">Waiting for chart data…</div>
+      <div class="bb-row">
+        <button id="bb-learn">Learn history</button>
+        <button id="bb-analyze">Analyze</button>
+        <button id="bb-rules">Rules</button>
+      </div>
+      <div class="bb-row bb-checks">
+        <label><input type="checkbox" id="bb-voice"> Voice</label>
+        <label><input type="checkbox" id="bb-auto"> Auto-trade (demo)</label>
+      </div>
+      <pre id="bb-rules-list" hidden></pre>
+    </div>`;
+  const $ = s => panel.querySelector(s);
+
+  function mount() {
+    if (!document.body) return setTimeout(mount, 300);
+    document.body.appendChild(panel);
+    makeDraggable(panel, $('.bb-head'));
+    $('#bb-power').onclick = () => save({ enabled: !settings.enabled });
+    chrome.storage.onChanged.addListener(ch => { if (ch.settings) { settings = Object.assign(settings, ch.settings.newValue); render(); } });
+    $('#bb-min').onclick = () => panel.classList.toggle('min');
+    $('#bb-learn').onclick = () => learning ? (learning = false) : learnHistory();
+    $('#bb-analyze').onclick = analyzeNow;
+    $('#bb-rules').onclick = toggleRules;
+    $('#bb-pair').onchange = e => save({ pair: e.target.value });
+    $('#bb-tf').onchange = e => save({ tf: e.target.value });
+    $('#bb-voice').onchange = e => save({ voice: e.target.checked });
+    $('#bb-auto').onchange = e => save({ autoTrade: e.target.checked });
+    setInterval(render, 2000);
+    render();
+  }
+  mount();
+
+  function save(p) { Object.assign(settings, p); storage.set({ settings }); render(); }
+
+  async function analyzeNow() {
+    const asset = currentAsset(); if (!asset) return;
+    const tf = currentTf(asset);
+    await loadModel(asset, tf);
+    const sig = E.signal(models[keyOf(asset, tf)], series(asset, tf).slice(0, -1));
+    if (!models[keyOf(asset, tf)]) return status('Is pair/timeframe ka model nahi hai. Pehle "Learn history" dabayein.');
+    if (!sig) return status('Abhi koi validated pattern match nahi hua.');
+    const box = $('#bb-signal');
+    box.textContent = `${sig.dir}  ${fmtSec(sig.expirySec)}`;
+    box.className = 'bb-signal ' + (sig.dir === 'BUY' ? 'buy' : 'sell');
+    $('#bb-reason').textContent = sig.describe;
+  }
+
+  function toggleRules() {
+    const pre = $('#bb-rules-list');
+    pre.hidden = !pre.hidden;
+    const asset = currentAsset(), m = asset && models[keyOf(asset, currentTf(asset))];
+    if (!m) { pre.textContent = 'No model.'; return; }
+    const list = Object.values(m.rules).filter(r => m.oos[r.key] && m.oos[r.key].validated)
+      .sort((a, b) => b.lb - a.lb).slice(0, 40);
+    pre.textContent = list.map(r => {
+      const v = m.oos[r.key];
+      return `${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n}  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}`;
+    }).join('\n') || 'Koi validated rule nahi mila (data kam hai ya market random hai).';
+  }
+
+  function render() {
+    if (!panel.isConnected) return;
+    const asset = currentAsset(), tf = asset ? currentTf(asset) : 0;
+    const pairSel = $('#bb-pair');
+    const opts = ['auto', ...assets()];
+    if (pairSel.options.length !== opts.length) pairSel.innerHTML = opts.map(a => `<option value="${a}">${a === 'auto' ? 'auto pair' : a}</option>`).join('');
+    pairSel.value = settings.pair;
+    const tfSel = $('#bb-tf');
+    if (!tfSel.options.length) tfSel.innerHTML = ['auto', ...TFS].map(t => `<option value="${t}">${t === 'auto' ? 'auto tf' : fmtSec(t)}</option>`).join('');
+    tfSel.value = String(settings.tf);
+    panel.style.display = settings.panel ? '' : 'none';
+    panel.classList.toggle('off', !settings.enabled);
+    $('#bb-power').textContent = settings.enabled ? '■ Stop' : '▶ Start';
+    if (!settings.enabled) { $('#bb-signal').textContent = 'STOPPED'; $('#bb-signal').className = 'bb-signal'; }
+    $('#bb-voice').checked = settings.voice;
+    $('#bb-auto').checked = settings.autoTrade;
+    $('#bb-learn').textContent = learning ? 'Stop' : 'Learn history';
+    if (asset) {
+      loadModel(asset, tf);
+      const m = models[keyOf(asset, tf)];
+      $('#bb-model').textContent = `${asset} · ${fmtSec(tf)} · ${series(asset, tf).length} candles · ` +
+        (m ? `${m.report.validated} validated rules, test ${(m.report.oosWinRate * 100).toFixed(1)}%` : 'not trained');
+    }
+    const t = live.w + live.l;
+    $('#bb-live').textContent = t ? `${live.w} win / ${live.l} loss (${(live.w / t * 100).toFixed(0)}%)` : 'No closed signals yet';
+  }
+
+  function status(msg) { $('#bb-status').textContent = msg; }
+  function fmtSec(s) { return s < 60 ? s + 's' : s % 60 ? (s / 60).toFixed(1) + 'm' : s / 60 + 'm'; }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+  function speak(t) { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } catch (e) { /* ignore */ } }
+
+  function makeDraggable(el, handle) {
+    let sx, sy, ox, oy;
+    handle.addEventListener('mousedown', e => {
+      sx = e.clientX; sy = e.clientY; const r = el.getBoundingClientRect(); ox = r.left; oy = r.top;
+      const mv = ev => { el.style.left = ox + ev.clientX - sx + 'px'; el.style.top = oy + ev.clientY - sy + 'px'; el.style.right = 'auto'; };
+      const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+      addEventListener('mousemove', mv); addEventListener('mouseup', up);
+    });
+  }
+})();

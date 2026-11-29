@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Binary Pattern Bot",
+  "version": "0.1.0",
+  "description": "Learns candle patterns + indicator combinations from chart history per platform, pair and timeframe, and shows signals.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.quotex.com/*",
+        "*://*.qxbroker.com/*",
+        "*://*.market-qx.pro/*",
+        "*://*.iqoption.com/*"
+      ],
+      "js": [
+        "src/inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://*.quotex.com/*",
+        "*://*.qxbroker.com/*",
+        "*://*.market-qx.pro/*",
+        "*://*.iqoption.com/*"
+      ],
+      "js": [
+        "src/engine.js",
+        "src/parsers.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/panel.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Binary Pattern Bot",
+    "default_popup": "popup.html"
+  }
+}
