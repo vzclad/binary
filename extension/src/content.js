@@ -171,7 +171,8 @@
       const r = model.report;
       if (settings.ml) mlTrain(asset, tf, candles);
       status(`Trained ${asset} ${tf}s: ${r.rules} rules (candle ${r.candleRules}, combo ${r.comboRules}), ${r.validated} validated. ` +
-        `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%).`);
+        `Test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%). ` +
+        `Fail-filter: ${(r.filters.rawWinRate * 100).toFixed(1)}% → ${(r.filters.filteredWinRate * 100).toFixed(1)}% ${r.filters.used ? '(ON)' : '(no help, OFF)'}.`);
     } catch (e) {
       status('Learning failed: ' + e.message + '. History load nahi hui: "Debug" dabayein aur file bhejein.');
     } finally { learning = false; render(); }
@@ -272,6 +273,7 @@
         <button id="bb-rules">Rules</button>
         <button id="bb-img">Save images</button>
         <button id="bb-dbg">Debug</button>
+        <button id="bb-exp">Export patterns</button>
       </div>
       <div class="bb-row bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
@@ -294,6 +296,7 @@
     $('#bb-rules').onclick = toggleRules;
     $('#bb-img').onclick = saveImages;
     $('#bb-dbg').onclick = saveDebug;
+    $('#bb-exp').onclick = exportPatterns;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
     $('#bb-voice').onchange = e => save({ voice: e.target.checked });
@@ -328,7 +331,8 @@
       .sort((a, b) => b.lb - a.lb).slice(0, 40);
     pre.textContent = list.map(r => {
       const v = m.oos[r.key];
-      return `[${r.family}] ${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}`;
+      return `[${r.family}] ${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}` +
+        (r.blocks && r.blocks.length ? '\n    ⛔ ' + r.blocks.map(E.describeBlock).join('\n    ⛔ ') : '');
     }).join('\n') || 'Koi validated rule nahi mila (data kam hai ya market random hai).';
   }
 
@@ -397,6 +401,23 @@
     aiInfo[keyOf(asset, tf)] = $('#bb-ai').textContent = b
       ? `AI best: ${b.model} ${fmtSec(b.h * tf)} · test ${(b.winrate * 100).toFixed(1)}% on ${b.trades} · ${b.edge ? 'EDGE' : 'no edge'}`
       : 'AI: koi model kaam ka nahi nikla';
+  }
+
+  // ---------- export repeating patterns (CSV for Excel) ----------
+  function exportPatterns() {
+    const asset = currentAsset(); if (!asset) return;
+    const tf = currentTf(asset), m = models[keyOf(asset, tf)];
+    if (!m) return status('Pehle "Learn history" karein.');
+    const q = x => '"' + String(x).replace(/"/g, '""') + '"';
+    const rows = [['pair', 'tf', 'family', 'direction', 'expiry', 'pattern', 'times', 'per_week', 'win_rate', 'test_wins', 'test_losses', 'validated', 'skip_when']];
+    for (const r of Object.values(m.rules).sort((a, b) => b.lb - a.lb)) {
+      const v = m.oos[r.key] || { w: 0, l: 0 };
+      rows.push([asset, fmtSec(tf), r.family, r.dir, fmtSec(r.h * tf), E.describeKey(r.key), r.n, r.perWeek.toFixed(1),
+        (r.wr * 100).toFixed(1) + '%', v.w, v.l, v.validated ? 'YES' : 'NO', (r.blocks || []).map(E.describeBlock).join(' ; ')]);
+    }
+    const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+    download(URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), `patterns_${asset}_${fmtSec(tf)}_${stamp(Date.now() / 1000)}.csv`);
+    status(`${rows.length - 1} patterns CSV mein save hue (Downloads).`);
   }
 
   // ---------- pattern images ----------

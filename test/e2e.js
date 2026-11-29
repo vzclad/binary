@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
   const dl = []; page.on('download', d => dl.push(d.suggestedFilename()));
   await page.click('#bb-img'); await page.waitForTimeout(6000);
   console.log('images:', dl.length, dl[0]);
+  const dl2=[]; page.on('download', d => dl2.push(d.suggestedFilename())); await page.click('#bb-exp'); await page.waitForTimeout(1500); console.log('export:', dl2.filter(x=>x.startsWith('patterns'))[0]);
   await page.click('#bb-rules'); console.log((await page.textContent('#bb-rules-list')).split('\n').slice(0, 4).join('\n'));
   await page.waitForTimeout(4000); console.log('live:', await page.textContent('#bb-live')); console.log((await page.innerText('#bb-hist')).split('\n').slice(0, 3).join('\n'));
   await page.click('#bb-power'); await page.waitForTimeout(300);

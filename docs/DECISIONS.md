@@ -16,3 +16,4 @@
 - 2026-11-29: Server GUI is a web page served by FastAPI, opened in browser. Reason: no extra GUI library, works everywhere. Rejected: Tkinter / desktop app. [code]
 - 2026-11-29: Connection check = extension pings /ping every 5s; server shows connected if ping < 15s old. [code]
 - 2026-11-29: Server port 8799. Reason: 8765 clashed with another program (old bot) on user PC. Rejected: keep 8765 + filter noise only. [chat]
+- 2026-11-29: Failure filters = condition values with >=8 trades and win-rate below break-even and 15pt below rule; used only if they raise test win-rate. Reason: block losing situations without overfitting. Rejected: always apply filters. [code]

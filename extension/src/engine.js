@@ -138,7 +138,8 @@
           if (c.c > c.o && p.c < p.o) code = 'E'; else if (c.c < c.o && p.c > p.o) code = 'e';
         }
       }
-      F[i] = { code, st, tr, rs, bb: bp, z: zone };
+      const vr = (c.h - c.l) / (atr[i] || 1e-12);
+      F[i] = { code, st, tr, rs, bb: bp, z: zone, vol: vr > 1.5 ? 'H' : vr < 0.6 ? 'L' : 'N', hr: String(Math.floor(((c.t % 86400) / 3600) / 4)) };
     }
     return F;
   }
@@ -228,6 +229,7 @@
       const r = rules[k];
       if (!r) continue;
       if (o.onlyValidated && oos && !(oos[k] && oos[k].validated)) continue;
+      if (o.useBlocks !== false && blocked(F, i, r)) continue;
       hits.push(r);
     }
     if (!hits.length) return null;
@@ -237,6 +239,48 @@
     const against = hits.length - agree;
     if (against >= agree) return null; // rules disagree -> no trade
     return { dir: top.dir, h: top.h, wr: top.wr, n: top.n, key: top.key, matches: hits.length, agree, against };
+  }
+
+  // ---------- failure analysis: when does a winning pattern lose? ----------
+  const ATTRS = ['st', 'tr', 'rs', 'bb', 'z', 'vol', 'hr', 'prev'];
+  function attrsAt(F, i, key) {
+    const L = key.split('|')[0].length, f = F[i];
+    const p = F[i - L];
+    return { st: f.st, tr: f.tr, rs: f.rs, bb: f.bb, z: f.z, vol: f.vol, hr: f.hr, prev: p ? p.code : '-' };
+  }
+  function blocked(F, i, r) {
+    if (!r.blocks || !r.blocks.length) return false;
+    const a = attrsAt(F, i, r.key);
+    return r.blocks.some(b => a[b.a] === b.v);
+  }
+  /** For every rule, find conditions where it mostly loses -> block them. */
+  function computeBlocks(rules, candles, F, from, to, o) {
+    const be = breakEven(o.payout), acc = {};
+    for (let i = Math.max(from, WARMUP); i < to - 1; i++) {
+      for (const k of keysAt(F, i, o)) {
+        const r = rules[k];
+        if (!r || i + r.h >= to) continue;
+        const res = outcome(candles, i, r.h);
+        if (res === 0) continue;
+        const win = (res > 0) === (r.dir === 'BUY');
+        const a = attrsAt(F, i, k), m = acc[k] || (acc[k] = {});
+        for (const name of ATTRS) {
+          const id = name + ':' + a[name], x = m[id] || (m[id] = { w: 0, l: 0 });
+          win ? x.w++ : x.l++;
+        }
+      }
+    }
+    for (const k in rules) {
+      const r = rules[k], m = acc[k] || {};
+      r.blocks = [];
+      for (const id in m) {
+        const x = m[id], n = x.w + x.l;
+        if (n >= 8 && x.w / n < be && x.w / n < r.wr - 0.15) {
+          const [a, v] = id.split(':');
+          r.blocks.push({ a, v, w: x.w, l: x.l });
+        }
+      }
+    }
   }
 
   /**
@@ -253,18 +297,27 @@
     const trainStats = accumulate({}, candles, F, 0, split, o);
     const wk = (a, b) => (candles[b - 1].t - candles[a].t) / 604800;
     const trainRules = buildRules(trainStats, o, wk(0, split));
-    const oos = {};
-    let trades = 0, wins = 0;
-    for (let i = split; i < n - 1; i++) {
-      const sig = signalFrom(F, i, trainRules, Object.assign({}, o, { onlyValidated: false }), null);
-      if (!sig || i + sig.h >= n) continue;
-      const r = outcome(candles, i, sig.h);
-      if (r === 0) continue;
-      const win = (r > 0) === (sig.dir === 'BUY');
-      trades++; if (win) wins++;
-      const rec = oos[sig.key] || (oos[sig.key] = { w: 0, l: 0 });
-      win ? rec.w++ : rec.l++;
+    computeBlocks(trainRules, candles, F, 0, split, o);
+    // test without and with failure filters
+    function evalOos(useBlocks) {
+      const per = {}; let t = 0, w = 0;
+      for (let i = split; i < n - 1; i++) {
+        const sig = signalFrom(F, i, trainRules, Object.assign({}, o, { onlyValidated: false, useBlocks }), null);
+        if (!sig || i + sig.h >= n) continue;
+        const r = outcome(candles, i, sig.h);
+        if (r === 0) continue;
+        const win = (r > 0) === (sig.dir === 'BUY');
+        t++; if (win) w++;
+        const rec = per[sig.key] || (per[sig.key] = { w: 0, l: 0 });
+        win ? rec.w++ : rec.l++;
+      }
+      return { per, t, w };
     }
+    const raw = evalOos(false), filt = evalOos(true);
+    const rawWr = raw.t ? raw.w / raw.t : 0, filtWr = filt.t ? filt.w / filt.t : 0;
+    const filtersHelp = filt.t >= 10 && filtWr > rawWr;
+    const use = filtersHelp ? filt : raw;
+    const oos = use.per, trades = use.t, wins = use.w;
     const be = breakEven(o.payout);
     for (const k in oos) {
       const r = oos[k], t = r.w + r.l;
@@ -274,6 +327,8 @@
     // 2) final rules from all data (more samples), validation flags from step 1
     const stats = accumulate({}, candles, F, 0, n, o);
     const rules = buildRules(stats, o, wk(0, n));
+    computeBlocks(rules, candles, F, 0, n, o);
+    if (!filtersHelp) for (const k in rules) rules[k].blocks = [];
     for (const k in oos) if (!rules[k]) oos[k].validated = false;
     const validated = Object.keys(rules).filter(k => oos[k] && oos[k].validated).length;
 
@@ -284,7 +339,8 @@
       report: { rules: Object.keys(rules).length, validated,
         candleRules: Object.values(rules).filter(r => r.family === 'candle').length,
         comboRules: Object.values(rules).filter(r => r.family === 'combo').length, oosTrades: trades, oosWins: wins,
-        oosWinRate: trades ? wins / trades : 0, breakEven: be }
+        oosWinRate: trades ? wins / trades : 0, breakEven: be,
+        filters: { used: filtersHelp, rawTrades: raw.t, rawWinRate: rawWr, filteredTrades: filt.t, filteredWinRate: filtWr } }
     };
   }
 
@@ -316,6 +372,13 @@
       (ctx.length ? ' | ' + ctx.map(c => CTX_NAMES[c] || c).join(', ') : '');
   }
 
+  const ATTR_NAMES = { st: 'structure', tr: 'trend', rs: 'RSI', bb: 'Bollinger', z: 'zone', vol: 'volatility', hr: 'hour block (UTC/4h)', prev: 'candle before pattern' };
+  function describeBlock(b) {
+    const v = b.a === 'prev' ? (CODE_NAMES[b.v] || b.v) : b.a === 'vol' ? ({ H: 'high', L: 'low', N: 'normal' }[b.v]) :
+      b.a === 'hr' ? `${b.v * 4}:00-${b.v * 4 + 4}:00` : (CTX_NAMES[{ st: 'S', tr: 'T', rs: 'R', bb: 'B', z: 'Z' }[b.a] + ':' + b.v] || b.v);
+    return `skip when ${ATTR_NAMES[b.a]} = ${v} (${b.w}W/${b.l}L)`;
+  }
+
   /** Indexes where a key happened (for saving pattern images). */
   function occurrences(candles, model, key, limit = 5) {
     const F = features(candles, model.opts), out = [];
@@ -331,7 +394,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);

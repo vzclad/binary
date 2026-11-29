@@ -18,6 +18,8 @@
 - 2026-11-29: Windows confirmed: run.bat installs + server runs, extension connects, XAUUSD 1m trained on 20000 candles (LightGBM edge 60.5%). [chat]
 - 2026-11-29: Server log: hide WebSocket-upgrade warnings (other program on port 8765) + WinError 10054 noise. [code]
 - 2026-11-29: Server port 8765 → 8799 (8765 used by another program on user PC). [code]
+- 2026-11-29: Fail-filter: per rule finds conditions where it mostly loses (structure, trend, RSI, BB, zone, volatility, 4h hour block, candle before) → skips them; kept only if test win-rate improves. Rules list shows ⛔ skip-when. [code]
+- 2026-11-29: "Export patterns" button: CSV of all repeating patterns (times, per week, win %, test W/L, skip-when). [code]
 
 ## In-progress
 - None.

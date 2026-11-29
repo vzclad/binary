@@ -39,3 +39,24 @@ console.log('best planted rule:', found[0], E.describeKey(found[0].key));
 assert(found.length && found[0].wr > 0.8, 'planted pattern should be learned');
 assert(pl.report.oosWinRate > 0.6, 'planted pattern should survive validation');
 console.log('OK');
+
+// 3) pattern that wins, except in hours 0-8 UTC where it loses -> failure filter must find it
+{
+  const r = rng(5); const out = []; let p = 1.0;
+  for (let i = 0; i < 20000; i++) {
+    const o = p, t = i * 60, hour = (t % 86400) / 3600;
+    let c, h, l;
+    const dn2 = out.length > 2 && out[out.length - 1].c < out[out.length - 1].o && out[out.length - 2].c < out[out.length - 2].o;
+    if (dn2 && r() < 0.85) c = hour < 8 ? o - 0.0008 : o + 0.0008;
+    else c = o + (r() - 0.5) * 0.001;
+    h = Math.max(o, c) + r() * 0.0003; l = Math.min(o, c) - r() * 0.0003;
+    out.push({ t, o, h, l, c }); p = c;
+  }
+  const m = E.learn(out, 60);
+  console.log('failure-filter report:', m.report.filters);
+  const withHr = Object.values(m.rules).filter(x => (x.blocks || []).some(b => b.a === 'hr'));
+  console.log('rules with hour block:', withHr.length, withHr[0] && withHr[0].blocks.map(E.describeBlock));
+  assert(m.report.filters.used && m.report.filters.filteredWinRate >= m.report.filters.rawWinRate, 'filters must not hurt');
+  assert(withHr.length > 0, 'hour block should be found');
+  console.log('OK filters');
+}
