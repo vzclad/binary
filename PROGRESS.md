@@ -1,6 +1,7 @@
 # Progress
 
 ## Done
+- 2026-11-30: "Pattern check" in panel: presets (hammer→buy, bear pin→sell, strict/loose) + custom tokens; shows count, per week, win % per expiry (all vs last 20%), by HH/LL/mid, last 10 times. [code]
 - 2026-11-30: Panel layout fix: big "Learn history" button, 5 small buttons in one grid row, checkboxes in one line, page CSS can't break panel fonts. [code]
 - 2026-11-30: New strategies in engine: multi-TF (5x/15x trend), sweep/false breakout, S/R levels, time+volatility, streak, RSI divergence. [code]
 - 2026-11-30: Honest 3-way split (60 learn / 20 choose / 20 final test) in engine + ML server. Live signals only from strategies that pass final test (>=20 trades, lower bound > break-even). Random data: 5/5 seeds → no strategy allowed. [code]
@@ -45,5 +46,7 @@
 - `test/e2e.js` can hang on `ctx.close()`; now forced exit. [code]
 
 ## Open questions
+- User's live pattern (hammer → strong candle → next same way, 1m) not surfaced by engine; "strong" definition may be too strict (body>=60% range and >=0.8 ATR). Check with Pattern check on real data. [chat]
+- Payout auto-read may be wrong (EURUSD showed break-even 51% = 96% payout). [chat]
 - Real platform WebSocket formats differ from parser guesses? [unverified]
 - Allow auto-trade on real account ever? (currently demo-only) [chat]

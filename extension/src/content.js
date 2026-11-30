@@ -278,6 +278,16 @@
         <button id="bb-img">Images</button>
         <button id="bb-dbg">Debug</button>
       </div>
+      <div class="bb-row bb-check">
+        <select id="bb-pat">
+          <option value="H b|BUY">Hammer → buy candle (BUY)</option>
+          <option value="H B|BUY">Hammer → STRONG buy (BUY)</option>
+          <option value="S r|SELL">Bear pin → sell candle (SELL)</option>
+          <option value="S R|SELL">Bear pin → STRONG sell (SELL)</option>
+          <option value="custom">Custom…</option>
+        </select>
+        <button id="bb-chk">Check</button>
+      </div>
       <div class="bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
         <label><input type="checkbox" id="bb-auto"> Auto-trade</label>
@@ -299,6 +309,7 @@
     $('#bb-rules').onclick = toggleRules;
     $('#bb-img').onclick = saveImages;
     $('#bb-dbg').onclick = saveDebug;
+    $('#bb-chk').onclick = checkUserPattern;
     $('#bb-exp').onclick = exportPatterns;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
@@ -404,6 +415,32 @@
     aiInfo[keyOf(asset, tf)] = $('#bb-ai').textContent = b
       ? `AI best: ${b.model} ${fmtSec(b.h * tf)} · test ${(b.winrate * 100).toFixed(1)}% on ${b.trades} · ${b.edge ? 'EDGE' : 'no edge'}`
       : 'AI: koi model kaam ka nahi nikla';
+  }
+
+  // ---------- manual pattern check ----------
+  function checkUserPattern() {
+    const asset = currentAsset(); if (!asset) return status('Chart data nahi mila.');
+    const tf = currentTf(asset), candles = series(asset, tf).slice(0, -1);
+    if (candles.length < 200) return status('Pehle "Learn history" karein (kam az kam 200 candles).');
+    let v = $('#bb-pat').value;
+    if (v === 'custom') {
+      const t = prompt('Pattern likhein, phir | aur BUY ya SELL.\nH=hammer, S=bear pin, P=koi bhi pin, B=strong buy, R=strong sell, b=koi bhi buy, r=koi bhi sell, D=doji\nMisal: H b|BUY  ya  b b S r|SELL', 'H b|BUY');
+      if (!t) return; v = t;
+    }
+    const [pat, dirRaw] = v.split('|'), dir = (dirRaw || 'BUY').trim().toUpperCase();
+    const tokens = pat.trim().split(/\s+/);
+    const r = E.checkPattern(candles, tokens, dir, { payout: readPayout() });
+    const pct = (w, l) => w + l ? `${(w / (w + l) * 100).toFixed(0)}% (${w}W/${l}L)` : '–';
+    const lines = [`${tokens.join(' → ')}  ${dir}  · ${asset} ${fmtSec(tf)} · ${candles.length} candles`,
+      `Aaya: ${r.count} baar (${r.perWeek.toFixed(1)}/hafta) · break-even ${(r.breakEven * 100).toFixed(1)}%`, '', 'Expiry   poori history      aakhri 20%'];
+    for (let h = 0; h < r.all.w.length; h++) lines.push(`${fmtSec((h + 1) * tf).padEnd(8)} ${pct(r.all.w[h], r.all.l[h]).padEnd(18)} ${pct(r.recent.w[h], r.recent.l[h])}`);
+    lines.push('', 'Jagah ke hisaab se (1 candle expiry):');
+    const names = { 'S:HH': 'higher high par', 'S:LL': 'lower low par', 'S:M': 'beech mein' };
+    for (const k in r.byCtx) lines.push(`  ${(names[k] || k).padEnd(16)} ${pct(r.byCtx[k].w[0], r.byCtx[k].l[0])}`);
+    lines.push('', 'Aakhri 10 (chart par mila lein):');
+    for (const x of r.last) lines.push(`  ${stamp(x.t).replace('_', ' ')}  ${x.res}`);
+    const pre = $('#bb-rules-list'); pre.hidden = false; pre.textContent = lines.join('\n');
+    status('Pattern check mukammal. Neeche dekhein.');
   }
 
   // ---------- export repeating patterns (CSV for Excel) ----------

@@ -484,6 +484,35 @@
     return `skip when ${ATTR_NAMES[b.a]} = ${v} (${b.w}W/${b.l}L)`;
   }
 
+  // ---------- manual pattern check (user-defined sequence) ----------
+  // tokens: H hammer, S shooting star/bear pin, P any pin, B strong bull, R strong bear,
+  //         b any bull (incl. strong/engulfing/hammer), r any bear, D doji
+  const TOKENS = { H: 'H', S: 'S', P: 'HS', B: 'BE', R: 'Re', b: 'BbEH', r: 'RreS', D: 'D' };
+  function checkPattern(candles, tokens, dir, opts) {
+    const o = Object.assign({}, DEFAULTS, opts), F = features(candles, o), n = candles.length, H = o.maxHorizon;
+    const L = tokens.length, cut = Math.floor(n * 0.8);
+    const blank = () => ({ w: new Array(H).fill(0), l: new Array(H).fill(0) });
+    const all = blank(), recent = blank(), byCtx = {}, last = [];
+    let count = 0;
+    for (let i = Math.max(L, WARMUP); i < n - 1; i++) {
+      let ok = true;
+      for (let k = 0; k < L && ok; k++) ok = (TOKENS[tokens[k]] || tokens[k]).includes(F[i - L + 1 + k].code);
+      if (!ok) continue;
+      count++;
+      const ctx = 'S:' + F[i].st, c = byCtx[ctx] || (byCtx[ctx] = blank());
+      for (let h = 1; h <= H && i + h < n; h++) {
+        const r = outcome(candles, i, h);
+        if (r === 0) continue;
+        const win = (r > 0) === (dir === 'BUY');
+        for (const x of i >= cut ? [all, recent, c] : [all, c]) win ? x.w[h - 1]++ : x.l[h - 1]++;
+      }
+      const r1 = i + 1 < n ? outcome(candles, i, 1) : 0;
+      last.push({ t: candles[i].t, res: r1 === 0 ? 'DRAW' : (r1 > 0) === (dir === 'BUY') ? 'WIN' : 'LOSS' });
+    }
+    const weeks = (candles[n - 1].t - candles[0].t) / 604800;
+    return { count, perWeek: count / Math.max(weeks, 1e-9), all, recent, byCtx, last: last.slice(-10).reverse(), breakEven: breakEven(o.payout) };
+  }
+
   /** Indexes where a key happened (for saving pattern images). */
   function occurrences(candles, model, key, limit = 5) {
     const F = features(candles, model.opts), out = [];
@@ -499,7 +528,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);
