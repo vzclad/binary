@@ -1,6 +1,7 @@
 # Progress
 
 ## Done
+- 2026-11-30: Loose candle patterns (any buy / any sell / hammer / bear pin / doji, 2-4 candles) auto-discovered. Every pattern tested with entry delay 0/1/2 candles × expiry 1-5; best combo becomes the rule. Panel shows "Entry: ABHI / N candle ruk kar". Pattern check shows entry × expiry grid. [code]
 - 2026-11-30: "Pattern check" in panel: presets (hammer→buy, bear pin→sell, strict/loose) + custom tokens; shows count, per week, win % per expiry (all vs last 20%), by HH/LL/mid, last 10 times. [code]
 - 2026-11-30: Panel layout fix: big "Learn history" button, 5 small buttons in one grid row, checkboxes in one line, page CSS can't break panel fonts. [code]
 - 2026-11-30: New strategies in engine: multi-TF (5x/15x trend), sweep/false breakout, S/R levels, time+volatility, streak, RSI divergence. [code]
@@ -37,6 +38,7 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
+- Live settle with delayed entry not tested end-to-end (fake data gave no allowed strategy). [unverified]
 - Panel can show "AI server offline" next to CONNECTED: text from last /train attempt, not refreshed. [chat]
 - Real Quotex <1m: history not loaded (only ~12 min of ticks). Debug file received was 5m (5m works: history candles `{asset,index,data:[{time,open,close,high,low}]}` parsed, 1769 candles). Need debug from 15s chart; Debug now also records outgoing requests. [code]
 - Quotex snaps chart back to live candle when scrolling stops [chat]; Learn history now drags non-stop every 250ms while waiting. Not tested on real Quotex. [code]

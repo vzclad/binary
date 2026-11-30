@@ -18,7 +18,8 @@
   const DEFAULTS = {
     lengths: [1, 2, 3, 4, 5], // candle pattern length
     minPerWeek: 3,           // pattern must repeat at least this often per week
-    maxHorizon: 5,           // check results 1..5 candles after signal
+    maxHorizon: 5,           // check results 1..5 candles after entry (expiry)
+    entryDelays: 3,          // entry 0, 1 or 2 candles after the pattern
     lookback: 20,            // structure lookback (higher high / lower low)
     minSamples: 20,          // minimum times a pattern must appear
     minWinRate: 0.58,        // minimum in-sample win rate
@@ -220,6 +221,7 @@
   function range0(c) { return c.h - c.l; }
 
   // ---------- keys (pattern + combination of strategy) ----------
+  const LOOSE = { B: 'u', b: 'u', E: 'u', R: 'd', r: 'd', e: 'd', H: 'H', S: 'S', D: 'D' };
   function keysAt(F, i, o) {
     const out = [];
     if (i < WARMUP) return out;
@@ -246,26 +248,34 @@
       out.push(`${seq}|H:${f.hr}|V:${f.vol}`);     // time + volatility
       out.push(`${seq}|K:${f.k}`);                 // streak of same colour candles
       out.push(`${seq}|D:${f.dv}`);                // RSI divergence
+      // loose candles: any buy / any sell / hammer / bear pin / doji
+      if (L >= 2) {
+        let cs = '';
+        for (let j = i - L + 1; j <= i; j++) cs += LOOSE[F[j].code];
+        out.push(`~${cs}`);
+        out.push(`~${cs}|S:${f.st}`);
+      }
     }
     return out;
   }
 
-  function outcome(candles, i, h) {
-    const a = candles[i].c, b = candles[i + h].c;
+  // result of a trade entered at the close of candle i+e, expiring h candles later
+  function outcome(candles, i, h, e = 0) {
+    const a = candles[i + e].c, b = candles[i + e + h].c;
     return b > a ? 1 : b < a ? -1 : 0;
   }
 
   function accumulate(stats, candles, F, from, to, o) {
-    const H = o.maxHorizon;
+    const H = o.maxHorizon, NE = o.entryDelays;
     for (let i = Math.max(from, WARMUP); i < to - 1; i++) {
       const keys = keysAt(F, i, o);
       for (const k of keys) {
         let s = stats[k];
-        if (!s) s = stats[k] = { u: new Array(H).fill(0), d: new Array(H).fill(0), c: 0 };
+        if (!s) s = stats[k] = { u: new Array(H * NE).fill(0), d: new Array(H * NE).fill(0), c: 0 };
         s.c++;
-        for (let h = 1; h <= H && i + h < to; h++) {
-          const r = outcome(candles, i, h);
-          if (r > 0) s.u[h - 1]++; else if (r < 0) s.d[h - 1]++;
+        for (let e = 0; e < NE; e++) for (let h = 1; h <= H && i + e + h < to; h++) {
+          const r = outcome(candles, i, h, e);
+          if (r > 0) s.u[e * H + h - 1]++; else if (r < 0) s.d[e * H + h - 1]++;
         }
       }
     }
@@ -275,6 +285,7 @@
   function familyOf(k) { return k.includes('|') ? 'combo' : 'candle'; }
   const STRAT_TAGS = [['M:', 'multi-TF'], ['W:', 'sweep'], ['L:', 'S/R level'], ['H:', 'time/vol'], ['K:', 'streak'], ['D:', 'divergence'], ['Z:', 'supply/demand']];
   function strategyOf(k) {
+    if (k[0] === '~') return k.includes('|') ? 'loose + structure' : 'loose candle';
     if (!k.includes('|')) return 'candle';
     for (const [t, name] of STRAT_TAGS) if (k.includes('|' + t)) return name;
     return 'indicator combo';
@@ -296,15 +307,16 @@
       const perWeek = s.c / Math.max(weeks || 1, 1e-9);
       if (perWeek < o.minPerWeek) continue;
       let best = null;
-      for (let h = 0; h < s.u.length; h++) {
-        const n = s.u[h] + s.d[h];
+      const H = o.maxHorizon;
+      for (let x = 0; x < s.u.length; x++) { // x = entryDelay * H + (expiry - 1)
+        const n = s.u[x] + s.d[x];
         if (n < o.minSamples) continue;
-        const up = s.u[h] >= s.d[h];
-        const w = up ? s.u[h] : s.d[h], wr = w / n;
+        const up = s.u[x] >= s.d[x];
+        const w = up ? s.u[x] : s.d[x], wr = w / n;
         if (wr < o.minWinRate) continue;
         const lb = wilsonLower(w, n);
         if (lb <= be) continue;
-        if (!best || lb > best.lb) best = { key: k, family: familyOf(k), dir: up ? 'BUY' : 'SELL', h: h + 1, n, wr, lb, perWeek };
+        if (!best || lb > best.lb) best = { key: k, family: familyOf(k), dir: up ? 'BUY' : 'SELL', h: x % H + 1, e: Math.floor(x / H), n, wr, lb, perWeek };
       }
       if (best) rules[k] = best;
     }
@@ -327,13 +339,13 @@
     const agree = hits.filter(r => r.dir === top.dir).length;
     const against = hits.length - agree;
     if (against >= agree) return null; // rules disagree -> no trade
-    return { dir: top.dir, h: top.h, wr: top.wr, n: top.n, key: top.key, matches: hits.length, agree, against };
+    return { dir: top.dir, h: top.h, e: top.e || 0, wr: top.wr, n: top.n, key: top.key, matches: hits.length, agree, against };
   }
 
   // ---------- failure analysis: when does a winning pattern lose? ----------
   const ATTRS = ['st', 'tr', 'rs', 'bb', 'z', 'vol', 'hr', 'prev'];
   function attrsAt(F, i, key) {
-    const L = key.split('|')[0].length, f = F[i];
+    const L = key.split('|')[0].replace('~', '').length, f = F[i];
     const p = F[i - L];
     return { st: f.st, tr: f.tr, rs: f.rs, bb: f.bb, z: f.z, vol: f.vol, hr: f.hr, prev: p ? p.code : '-' };
   }
@@ -348,8 +360,8 @@
     for (let i = Math.max(from, WARMUP); i < to - 1; i++) {
       for (const k of keysAt(F, i, o)) {
         const r = rules[k];
-        if (!r || i + r.h >= to) continue;
-        const res = outcome(candles, i, r.h);
+        if (!r || i + (r.e || 0) + r.h >= to) continue;
+        const res = outcome(candles, i, r.h, r.e || 0);
         if (res === 0) continue;
         const win = (res > 0) === (r.dir === 'BUY');
         const a = attrsAt(F, i, k), m = acc[k] || (acc[k] = {});
@@ -390,8 +402,8 @@
       const opt = Object.assign({}, o, { onlyValidated: !!oosMap, useBlocks });
       for (let i = from; i < to - 1; i++) {
         const sig = signalFrom(F, i, trainRules, opt, oosMap);
-        if (!sig || i + sig.h >= to) continue;
-        const r = outcome(candles, i, sig.h);
+        if (!sig || i + sig.e + sig.h >= to) continue;
+        const r = outcome(candles, i, sig.h, sig.e);
         if (r === 0) continue;
         const win = (r > 0) === (sig.dir === 'BUY');
         t++; if (win) w++;
@@ -452,13 +464,13 @@
     if (!sig) return null;
     const v = model.oos[sig.key];
     return Object.assign(sig, {
-      expirySec: sig.h * model.tf,
+      expirySec: sig.h * model.tf, entryDelaySec: sig.e * model.tf,
       oosWinRate: v ? v.w / Math.max(1, v.w + v.l) : null,
       describe: describeKey(sig.key)
     });
   }
 
-  const CODE_NAMES = { E: 'bull engulfing', e: 'bear engulfing', B: 'strong buy', b: 'buy', R: 'strong sell', r: 'sell', D: 'doji', H: 'hammer/pin (bull)', S: 'shooting star/pin (bear)' };
+  const CODE_NAMES = { u: 'any buy', d: 'any sell', E: 'bull engulfing', e: 'bear engulfing', B: 'strong buy', b: 'buy', R: 'strong sell', r: 'sell', D: 'doji', H: 'hammer/pin (bull)', S: 'shooting star/pin (bear)' };
   const CTX_NAMES = {
     'S:HH': 'at higher high', 'S:LL': 'at lower low', 'S:M': 'mid range',
     'T:U': 'uptrend', 'T:D': 'downtrend', 'T:F': 'flat',
@@ -472,7 +484,8 @@
     'B:A': 'close above BB', 'B:U': 'close below BB', 'B:tA': 'touched upper BB', 'B:tU': 'touched lower BB', 'B:I': 'inside BB'
   };
   function describeKey(key) {
-    const [seq, ...ctx] = key.split('|');
+    const [seq0, ...ctx] = key.split('|');
+    const seq = seq0.replace('~', '');
     const nm = c => CTX_NAMES[c] || (c.startsWith('H:') ? `hours ${c.slice(2) * 4}-${c.slice(2) * 4 + 4} UTC` : c.startsWith('K:') ? (c === 'K:N' ? 'no streak' : `${c[3]} ${c[2] === 'U' ? 'green' : 'red'} candles in a row`) : c);
     return seq.split('').map(ch => CODE_NAMES[ch] || ch).join(' → ') + (ctx.length ? ' | ' + ctx.map(nm).join(', ') : '');
   }
@@ -493,6 +506,7 @@
     const L = tokens.length, cut = Math.floor(n * 0.8);
     const blank = () => ({ w: new Array(H).fill(0), l: new Array(H).fill(0) });
     const all = blank(), recent = blank(), byCtx = {}, last = [];
+    const grid = Array.from({ length: H * o.entryDelays }, () => ({ w: 0, l: 0 }));
     let count = 0;
     for (let i = Math.max(L, WARMUP); i < n - 1; i++) {
       let ok = true;
@@ -506,11 +520,17 @@
         const win = (r > 0) === (dir === 'BUY');
         for (const x of i >= cut ? [all, recent, c] : [all, c]) win ? x.w[h - 1]++ : x.l[h - 1]++;
       }
+      for (let e = 0; e < o.entryDelays; e++) for (let h = 1; h <= H && i + e + h < n; h++) { // entry x expiry grid
+        const r = outcome(candles, i, h, e);
+        if (r === 0) continue;
+        const g = grid[e * H + h - 1];
+        (r > 0) === (dir === 'BUY') ? g.w++ : g.l++;
+      }
       const r1 = i + 1 < n ? outcome(candles, i, 1) : 0;
       last.push({ t: candles[i].t, res: r1 === 0 ? 'DRAW' : (r1 > 0) === (dir === 'BUY') ? 'WIN' : 'LOSS' });
     }
     const weeks = (candles[n - 1].t - candles[0].t) / 604800;
-    return { count, perWeek: count / Math.max(weeks, 1e-9), all, recent, byCtx, last: last.slice(-10).reverse(), breakEven: breakEven(o.payout) };
+    return { count, grid, H, NE: o.entryDelays, perWeek: count / Math.max(weeks, 1e-9), all, recent, byCtx, last: last.slice(-10).reverse(), breakEven: breakEven(o.payout) };
   }
 
   /** Indexes where a key happened (for saving pattern images). */

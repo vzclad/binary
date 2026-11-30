@@ -29,3 +29,4 @@
 #binary-bot-panel .bb-hist div{padding:1px 0;border-bottom:1px solid #1a2240}
 #binary-bot-panel .bb-hist .win b{color:#16c172}#binary-bot-panel .bb-hist .loss b{color:#ff4d4d}
 #binary-bot-panel .bb-check select{flex:3}#binary-bot-panel .bb-check button{flex:1;border-color:#e0457b;color:#ff8fb1}
+#binary-bot-panel .bb-entry{text-align:center;color:#ffd36b;font-size:11px;min-height:14px;margin-top:-6px}

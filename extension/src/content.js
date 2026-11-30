@@ -207,15 +207,17 @@
   function showSignal(asset, tf, sig, lastCandle) {
     const box = $('#bb-signal');
     if (!sig || (sig.oosWinRate != null && sig.oosWinRate < settings.minWr)) {
-      box.textContent = 'WAIT'; box.className = 'bb-signal'; $('#bb-reason').textContent = '–';
+      box.textContent = 'WAIT'; box.className = 'bb-signal'; $('#bb-reason').textContent = '–'; $('#bb-entry').textContent = '';
       return;
     }
     box.textContent = `${sig.dir}  ${fmtSec(sig.expirySec)}`;
+    $('#bb-entry').textContent = entryText(sig);
     box.className = 'bb-signal ' + (sig.dir === 'BUY' ? 'buy' : 'sell');
     $('#bb-reason').textContent = `${sig.describe}  ·  win ${(sig.wr * 100).toFixed(0)}% (n=${sig.n})` +
       (sig.oosWinRate != null ? `, test ${(sig.oosWinRate * 100).toFixed(0)}%` : '');
     if (settings.voice) speak(`${sig.dir === 'BUY' ? 'Buy' : 'Sell'} ${fmtSec(sig.expirySec)}`);
-    pending.push({ asset, tf, dir: sig.dir, entry: lastCandle.c, at: lastCandle.t + tf, until: lastCandle.t + tf + sig.expirySec,
+    const ed = sig.entryDelaySec || 0; // entry at close of the candle ed seconds after the pattern candle
+    pending.push({ asset, tf, dir: sig.dir, entryT: lastCandle.t + ed, at: lastCandle.t + tf + ed, until: lastCandle.t + tf + ed + sig.expirySec,
       exp: sig.expirySec, src: sig.key === 'ai' ? 'AI' : 'pattern' });
     if (settings.autoTrade) autoTrade(sig);
   }
@@ -226,8 +228,10 @@
       const s = pending[i];
       if (s.asset !== asset || s.tf !== tf) continue;
       const done = arr.find(c => c.t + tf === s.until);
-      if (!done) continue;
+      const ent = arr.find(c => c.t === s.entryT);
+      if (!done || !ent) { if (arr.length && arr[arr.length - 1].t > s.until + 5 * tf) pending.splice(i, 1); continue; }
       pending.splice(i, 1);
+      s.entry = ent.c;
       const res = done.c === s.entry ? 'DRAW' : (done.c > s.entry) === (s.dir === 'BUY') ? 'WIN' : 'LOSS';
       if (res === 'WIN') live.w++; else if (res === 'LOSS') live.l++;
       history.unshift({ at: s.at, asset, tf, dir: s.dir, exp: s.exp, src: s.src, res });
@@ -265,6 +269,7 @@
     <div class="bb-body">
       <div class="bb-row"><select id="bb-pair"></select><select id="bb-tf"></select></div>
       <div id="bb-signal" class="bb-signal">WAIT</div>
+      <div id="bb-entry" class="bb-entry"></div>
       <div id="bb-reason" class="bb-reason">–</div>
       <div class="bb-box"><div class="bb-label">MODEL (this pair / timeframe)</div><div id="bb-model">–</div></div>
       <div class="bb-box"><div class="bb-label">AI MODEL (server) · <span id="bb-srv">checking…</span></div><div id="bb-ai">–</div></div>
@@ -332,6 +337,7 @@
     if (!sig) return status('Abhi koi validated pattern match nahi hua.');
     const box = $('#bb-signal');
     box.textContent = `${sig.dir}  ${fmtSec(sig.expirySec)}`;
+    $('#bb-entry').textContent = entryText(sig);
     box.className = 'bb-signal ' + (sig.dir === 'BUY' ? 'buy' : 'sell');
     $('#bb-reason').textContent = sig.describe;
   }
@@ -345,7 +351,7 @@
       .sort((a, b) => b.lb - a.lb).slice(0, 40);
     pre.textContent = list.map(r => {
       const v = m.oos[r.key];
-      return `[${r.strategy || r.family}] ${r.dir} ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}` +
+      return `[${r.strategy || r.family}] ${r.dir} entry +${r.e || 0} · exp ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}` +
         (r.blocks && r.blocks.length ? '\n    ⛔ ' + r.blocks.map(E.describeBlock).join('\n    ⛔ ') : '');
     }).join('\n') || 'Koi validated rule nahi mila (data kam hai ya market random hai).';
   }
@@ -434,6 +440,19 @@
     const lines = [`${tokens.join(' → ')}  ${dir}  · ${asset} ${fmtSec(tf)} · ${candles.length} candles`,
       `Aaya: ${r.count} baar (${r.perWeek.toFixed(1)}/hafta) · break-even ${(r.breakEven * 100).toFixed(1)}%`, '', 'Expiry   poori history      aakhri 20%'];
     for (let h = 0; h < r.all.w.length; h++) lines.push(`${fmtSec((h + 1) * tf).padEnd(8)} ${pct(r.all.w[h], r.all.l[h]).padEnd(18)} ${pct(r.recent.w[h], r.recent.l[h])}`);
+    lines.push('', 'Entry x Expiry (win %):', 'Expiry   ' + Array.from({ length: r.NE }, (_, e) => (e ? `entry +${e}` : 'entry abhi').padEnd(12)).join(''));
+    let best = null;
+    for (let h = 0; h < r.H; h++) {
+      let row = fmtSec((h + 1) * tf).padEnd(9);
+      for (let e = 0; e < r.NE; e++) {
+        const g = r.grid[e * r.H + h], t = g.w + g.l;
+        row += (t ? `${(g.w / t * 100).toFixed(0)}% (${t})` : '–').padEnd(12);
+        if (t >= 20 && (!best || g.w / t > best.wr)) best = { e, h: h + 1, wr: g.w / t, t };
+      }
+      lines.push(row);
+    }
+    if (best) lines.push(`Best: entry ${best.e ? '+' + best.e + ' candle' : 'abhi'}, expiry ${fmtSec(best.h * tf)} → ${(best.wr * 100).toFixed(0)}% (${best.t} trades)` +
+      (best.wr > r.breakEven ? '' : '  ⚠ break-even se kam'));
     lines.push('', 'Jagah ke hisaab se (1 candle expiry):');
     const names = { 'S:HH': 'higher high par', 'S:LL': 'lower low par', 'S:M': 'beech mein' };
     for (const k in r.byCtx) lines.push(`  ${(names[k] || k).padEnd(16)} ${pct(r.byCtx[k].w[0], r.byCtx[k].l[0])}`);
@@ -449,10 +468,10 @@
     const tf = currentTf(asset), m = models[keyOf(asset, tf)];
     if (!m) return status('Pehle "Learn history" karein.');
     const q = x => '"' + String(x).replace(/"/g, '""') + '"';
-    const rows = [['pair', 'tf', 'strategy', 'direction', 'expiry', 'pattern', 'times', 'per_week', 'win_rate', 'test_wins', 'test_losses', 'validated', 'skip_when']];
+    const rows = [['pair', 'tf', 'strategy', 'direction', 'entry_wait', 'expiry', 'pattern', 'times', 'per_week', 'win_rate', 'test_wins', 'test_losses', 'validated', 'skip_when']];
     for (const r of Object.values(m.rules).sort((a, b) => b.lb - a.lb)) {
       const v = m.oos[r.key] || { w: 0, l: 0 };
-      rows.push([asset, fmtSec(tf), r.strategy || r.family, r.dir, fmtSec(r.h * tf), E.describeKey(r.key), r.n, r.perWeek.toFixed(1),
+      rows.push([asset, fmtSec(tf), r.strategy || r.family, r.dir, (r.e || 0) + ' candle', fmtSec(r.h * tf), E.describeKey(r.key), r.n, r.perWeek.toFixed(1),
         (r.wr * 100).toFixed(1) + '%', v.w, v.l, v.validated ? 'YES' : 'NO', (r.blocks || []).map(E.describeBlock).join(' ; ')]);
     }
     const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
@@ -507,6 +526,11 @@
 
   function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   function stamp(t) { const d = new Date(t * 1000), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+
+  function entryText(sig) {
+    const ed = sig.entryDelaySec || 0;
+    return ed ? `Entry: ${fmtSec(ed)} (${ed / currentTf(currentAsset())} candle) ruk kar, phir expiry ${fmtSec(sig.expirySec)}` : `Entry: ABHI (agli candle) · expiry ${fmtSec(sig.expirySec)}`;
+  }
 
   function status(msg) { $('#bb-status').textContent = msg; }
   function fmtSec(s) { return s < 60 ? s + 's' : s % 60 ? (s / 60).toFixed(1) + 'm' : s / 60 + 'm'; }
