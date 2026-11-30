@@ -7,6 +7,8 @@
 - 2026-11-30: Multi-TF from base history (1x,2x,3x,5x,15x,30x), live signal shows TF + expiry + method. [code]
 - 2026-11-30: E2E fake Quotex: learned 1m/2m/3m/5m, live signals + WIN/LOSS list, Stop/Start OK. [code]
 
+- 2026-11-30: REVERSE signals clearly marked: orange badge under signal ("ulta pehle se laga hai, isi direction mein trade karein"), voice says "Reverse signal", history shows REVERSE tag. [code]
+
 ## In-progress
 - None.
 

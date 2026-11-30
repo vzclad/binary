@@ -150,13 +150,16 @@
   function fire(asset, tf, s, candle, count) {
     lastFire = { asset, tf, s, at: Date.now() };
     const box = $('#ib-signal'); box.textContent = s.dir; box.className = 'ib-signal ' + s.dir.toLowerCase();
+    const rb = $('#ib-rev-badge');
+    rb.hidden = !s.reverse;
+    rb.textContent = s.reverse ? `⟲ REVERSE signal (indicators ${s.natural} keh rahe the, history mein ${s.dir} jeeta). Ulta pehle se laga hai: ${s.dir} hi karein.` : '';
     $('#ib-sub').textContent = `TF ${fmt(tf)} · Expiry ${fmt(s.expirySec)} (${s.h} candle) · ${s.m === 'A' ? 'back candle' : 'next candle confirm'} · entry ABHI`;
     $('#ib-why').textContent = `${s.names.join(' + ')}${s.reverse ? ' · REVERSE (ulta)' : ''} · choose ${pc(s.val)} · test ${pc(s.test)}${count > 1 ? ` · +${count - 1} aur combos` : ''}`;
-    if (settings.voice) speak(`${s.dir === 'BUY' ? 'Buy' : 'Sell'}, ${fmtSpeak(tf)} chart, expiry ${fmtSpeak(s.expirySec)}`);
+    if (settings.voice) speak(`${s.reverse ? 'Reverse signal. ' : ''}${s.dir === 'BUY' ? 'Buy' : 'Sell'}, ${fmtSpeak(tf)} chart, expiry ${fmtSpeak(s.expirySec)}`);
     pending.push({ asset, tf, dir: s.dir, h: s.h, exp: s.expirySec, entryT: candle.t, at: candle.t + tf, rev: s.reverse });
     if (settings.autoTrade && tf === baseTfOf(asset)) autoTrade(s);
     const me = lastFire;
-    setTimeout(() => { if (lastFire === me && settings.enabled) { box.textContent = 'WAIT'; box.className = 'ib-signal'; } }, Math.max(tf * 1000, 15000));
+    setTimeout(() => { if (lastFire === me && settings.enabled) { box.textContent = 'WAIT'; box.className = 'ib-signal'; rb.hidden = true; } }, Math.max(tf * 1000, 15000));
   }
 
   function settle(asset) {
@@ -212,6 +215,7 @@
     <div class="ib-body">
       <div class="ib-row"><select id="ib-pair"></select><label class="ib-mw">Min win <input id="ib-minwin" type="number" min="50" max="95">%</label></div>
       <div id="ib-signal" class="ib-signal">WAIT</div>
+      <div id="ib-rev-badge" class="ib-rev" hidden></div>
       <div id="ib-sub" class="ib-sub"></div>
       <div id="ib-why" class="ib-why"></div>
       <div class="ib-box"><div class="ib-label">MODELS (har TF alag)</div><div id="ib-models">–</div></div>
@@ -269,7 +273,7 @@
     }
     const lv = Object.entries(live).map(([tf, v]) => `${fmt(+tf)}: ${v.w}W/${v.l}L`).join(' · ');
     $('#ib-live').textContent = lv || 'Abhi koi signal close nahi hua';
-    $('#ib-hist').innerHTML = history.map(x => `<div class="${x.res.toLowerCase()}">${x.res === 'WIN' ? '✅' : x.res === 'LOSS' ? '❌' : '➖'} ${new Date(x.at * 1000).toTimeString().slice(0, 5)} ${x.asset} TF ${fmt(x.tf)} <b>${x.dir}</b> exp ${fmt(x.exp)}${x.rev ? ' (rev)' : ''}</div>`).join('');
+    $('#ib-hist').innerHTML = history.map(x => `<div class="${x.res.toLowerCase()}">${x.res === 'WIN' ? '✅' : x.res === 'LOSS' ? '❌' : '➖'} ${new Date(x.at * 1000).toTimeString().slice(0, 5)} ${x.asset} TF ${fmt(x.tf)} <b>${x.dir}</b> exp ${fmt(x.exp)}${x.rev ? ' <span class="ib-revtag">REVERSE</span>' : ''}</div>`).join('');
   }
 
   function showList(kind) {

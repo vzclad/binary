@@ -32,3 +32,5 @@
 #ib-panel .ib-power{padding:2px 8px;font-size:11px;border-color:#16c172;color:#16c172}
 #ib-panel.off .ib-power{border-color:#4a7dff;color:#4a7dff}
 #ib-panel.off{border-color:#555;box-shadow:none}
+#ib-panel .ib-rev{margin:4px 0;padding:5px 6px;border-radius:6px;background:#3a2a05;border:1px solid #ff9f1a;color:#ffc061;font-size:11px;font-weight:700;text-align:center}
+#ib-panel .ib-revtag{color:#ff9f1a;font-weight:700}
