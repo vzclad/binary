@@ -19,6 +19,7 @@
 - 2026-11-29: Server log: hide WebSocket-upgrade warnings (other program on port 8765) + WinError 10054 noise. [code]
 - 2026-11-29: Server port 8765 → 8799 (8765 used by another program on user PC). [code]
 - 2026-11-29: Fail-filter: per rule finds conditions where it mostly loses (structure, trend, RSI, BB, zone, volatility, 4h hour block, candle before) → skips them; kept only if test win-rate improves. Rules list shows ⛔ skip-when. [code]
+- 2026-11-30: First real run EURUSD 1m: 20000 candles, 485 patterns, 17 validated, overall test 49.2%, fail-filters no help. [chat]
 - 2026-11-29: "Export patterns" button: CSV of all repeating patterns (times, per week, win %, test W/L, skip-when). [code]
 
 ## In-progress
@@ -32,6 +33,8 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
+- Validated rules are chosen on the same 30% test data that reports their win-rate → selection bias (EURUSD 1m: validated rules 61.9% on test, but all-rules test 49.2%). Fix: 3-way split (train / validate / final test). [code]
+- Panel can show "AI server offline" next to CONNECTED: text from last /train attempt, not refreshed. [chat]
 - Real Quotex <1m: history not loaded (only ~12 min of ticks). Debug file received was 5m (5m works: history candles `{asset,index,data:[{time,open,close,high,low}]}` parsed, 1769 candles). Need debug from 15s chart; Debug now also records outgoing requests. [code]
 - Quotex snaps chart back to live candle when scrolling stops [chat]; Learn history now drags non-stop every 250ms while waiting. Not tested on real Quotex. [code]
 - run.bat not tested on Windows after fix; user saw "path not found" + "Python nahi mila" on old version. [chat]
