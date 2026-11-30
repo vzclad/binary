@@ -1,6 +1,9 @@
 # Progress
 
 ## Done
+- 2026-11-30: EURUSD 15m (20000 candles): 5 ✅ patterns in Discover (e.g. doji at lower low → SELL 75m, final 79% 34W/9L; sell → bull engulfing → SELL 45m, final 63% 55W/33L). [chat]
+- 2026-11-30: Live signals now also from each ✅ proven pattern (its own entry/expiry), not only whole strategies. Test: learn 20000, unseen 6000 → 66 signals, 67% win. [code]
+- 2026-11-30: Payout % field in panel (manual override; auto shows guess). [code]
 - 2026-11-30: "Full scan" button: every 1-5 candle sequence (exact + loose) × anywhere/HH/LL/mid, BUY win % at 1..5 candles, best dir/expiry, final 20% check → CSV + top 12 in panel. 20000 candles in ~0.4s. [code]
 - 2026-11-30: "Discover" button (was Rules): bot's own found patterns in plain words, ✅ proven (learn+choose+final pass) / 👀 watch, with entry, expiry, per week, learn % vs final %. Test: planted user-style pattern (hammer → any buy → up) found as #1 ✅; random data 0 ✅. [code]
 - 2026-11-30: Loose candle patterns (any buy / any sell / hammer / bear pin / doji, 2-4 candles) auto-discovered. Every pattern tested with entry delay 0/1/2 candles × expiry 1-5; best combo becomes the rule. Panel shows "Entry: ABHI / N candle ruk kar". Pattern check shows entry × expiry grid. [code]

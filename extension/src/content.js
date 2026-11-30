@@ -175,7 +175,7 @@
       status(`Trained ${asset} ${tf}s: ${r.rules} rules (candle ${r.candleRules}, combo ${r.comboRules}), ${r.validated} validated. ` +
         `Final test win-rate ${(r.oosWinRate * 100).toFixed(1)}% on ${r.oosTrades} trades (break-even ${(r.breakEven * 100).toFixed(1)}%). ` +
         `Fail-filter: ${(r.filters.rawWinRate * 100).toFixed(1)}% → ${(r.filters.filteredWinRate * 100).toFixed(1)}% ${r.filters.used ? '(ON)' : '(no help, OFF)'}. ` +
-        'Signals ON for: ' + ((r.allowed || []).join(', ') || 'NONE (koi strategy final test pass nahi hui)') + '. Final test by strategy: ' + (Object.entries(r.strategies || {}).map(([k, v]) => `${k} ${v.w}/${v.w + v.l} (${(v.w / (v.w + v.l) * 100).toFixed(0)}%)`).join(', ') || 'no trades'));
+        'Signals ON for: ' + ((r.allowed || []).join(', ') || 'koi poori strategy nahi') + ` + ${E.discover(model, 100000).filter(d => d.proven).length} ✅ patterns (Discover). Final test by strategy: ` + (Object.entries(r.strategies || {}).map(([k, v]) => `${k} ${v.w}/${v.w + v.l} (${(v.w / (v.w + v.l) * 100).toFixed(0)}%)`).join(', ') || 'no trades'));
     } catch (e) {
       status('Learning failed: ' + e.message + '. History load nahi hui: "Debug" dabayein aur file bhejein.');
     } finally { learning = false; render(); }
@@ -256,6 +256,8 @@
   }
 
   function readPayout() {
+    const manual = parseFloat(settings.payoutPct);
+    if (manual >= 10 && manual <= 100) return manual / 100;
     const m = document.body.innerText.slice(0, 20000).match(/(\d{2})\s?%/g);
     const vals = (m || []).map(x => parseInt(x, 10)).filter(v => v >= 50 && v <= 100);
     return vals.length ? Math.max(...vals) / 100 : 0.8;
@@ -294,6 +296,7 @@
         </select>
         <button id="bb-chk">Check</button>
       </div>
+      <div class="bb-row bb-pay"><label>Payout %</label><input id="bb-payout" type="number" min="10" max="100" placeholder="auto"><span id="bb-payauto"></span></div>
       <div class="bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
         <label><input type="checkbox" id="bb-auto"> Auto-trade</label>
@@ -317,6 +320,7 @@
     $('#bb-dbg').onclick = saveDebug;
     $('#bb-chk').onclick = checkUserPattern;
     $('#bb-scan').onclick = runFullScan;
+    $('#bb-payout').onchange = e => save({ payoutPct: e.target.value });
     $('#bb-exp').onclick = exportPatterns;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
@@ -372,6 +376,8 @@
     panel.classList.toggle('off', !settings.enabled);
     $('#bb-power').textContent = settings.enabled ? '■ Stop' : '▶ Start';
     if (!settings.enabled) { $('#bb-signal').textContent = 'STOPPED'; $('#bb-signal').className = 'bb-signal'; }
+    if (document.activeElement !== $('#bb-payout')) $('#bb-payout').value = settings.payoutPct || '';
+    $('#bb-payauto').textContent = settings.payoutPct ? `break-even ${(100 / (1 + settings.payoutPct / 100)).toFixed(1)}%` : `auto: ${Math.round(readPayout() * 100)}%`;
     $('#bb-voice').checked = settings.voice;
     $('#bb-auto').checked = settings.autoTrade;
     $('#bb-ml').checked = settings.ml;

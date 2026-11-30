@@ -468,9 +468,16 @@
     if (!model || candles.length < WARMUP + 5) return null;
     const F = features(candles, model.opts);
     let rules = model.rules;
-    if (model.allowed) { // keep only strategies that passed the final test
+    if (model.allowed) { // keep only strategies that passed the final test ...
       rules = {};
       for (const k in model.rules) if (model.allowed.includes(strategyOf(k))) rules[k] = model.rules[k];
+      // ... plus every single pattern proven on its own (✅ in Discover), with its own entry/expiry
+      if (!model._proven) model._proven = discover(model, 100000).filter(d => d.proven);
+      for (const d of model._proven) {
+        const f = model.final[d.key];
+        rules[d.key] = { key: d.key, family: familyOf(d.key), strategy: d.strategy, dir: f.dir, e: f.e, h: f.h, n: f.n, wr: f.wr,
+          lb: wilsonLower(f.w, f.w + f.l), blocks: (model.rules[d.key] || {}).blocks || [] };
+      }
     }
     const sig = signalFrom(F, candles.length - 1, rules, model.opts, model.oos);
     if (!sig) return null;
