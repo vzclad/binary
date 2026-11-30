@@ -9,6 +9,8 @@
 
 - 2026-11-30: REVERSE signals clearly marked: orange badge under signal ("ulta pehle se laga hai, isi direction mein trade karein"), voice says "Reverse signal", history shows REVERSE tag. [code]
 
+- 2026-11-30: Removed leftover `server/` folder (pattern-bot models/cache) wrongly committed to this branch; .gitignore blocks it. Indicator Bot needs no server. [code]
+
 ## In-progress
 - None.
 
