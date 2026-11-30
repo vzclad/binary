@@ -60,3 +60,21 @@ console.log('OK');
   assert(withHr.length > 0, 'hour block should be found');
   console.log('OK filters');
 }
+
+// 4) user's example: hammer -> any buy candle -> next candle up. Discover must find and prove it.
+{
+  const r = rng(11); const c = []; let p = 1.0;
+  for (let i = 0; i < 20000; i++) {
+    const o = p; let cl, h, l;
+    const L = c.slice(-2).map(x => E.classify(x, 0.0005)).join('');
+    if (L.length === 2 && L[0] === 'H' && 'bBE'.includes(L[1]) && r() < 0.75) cl = o + 0.0006;
+    else if (r() < 0.04) { cl = o + 0.00005; h = o + 0.0001; l = o - 0.0007; } // hammer
+    else cl = o + (r() - 0.5) * 0.001;
+    h = h ?? Math.max(o, cl) + r() * 3e-4; l = l ?? Math.min(o, cl) - r() * 3e-4;
+    c.push({ t: i * 60, o, h, l, c: cl }); p = cl;
+  }
+  const top = E.discover(E.learn(c, 60), 5)[0];
+  console.log('discover #1:', top.name, top.dir, 'entry', top.e, 'expiry', top.h, top.proven);
+  assert(top.proven && top.name.startsWith('hammer') && top.dir === 'BUY', 'user pattern should be discovered');
+  console.log('OK discover');
+}

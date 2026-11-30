@@ -278,7 +278,7 @@
       <button id="bb-learn" class="bb-main">Learn history</button>
       <div class="bb-btns">
         <button id="bb-analyze">Analyze</button>
-        <button id="bb-rules">Rules</button>
+        <button id="bb-rules">Discover</button>
         <button id="bb-exp">Export</button>
         <button id="bb-img">Images</button>
         <button id="bb-dbg">Debug</button>
@@ -347,13 +347,13 @@
     pre.hidden = !pre.hidden;
     const asset = currentAsset(), m = asset && models[keyOf(asset, currentTf(asset))];
     if (!m) { pre.textContent = 'No model.'; return; }
-    const list = Object.values(m.rules).filter(r => m.oos[r.key] && m.oos[r.key].validated)
-      .sort((a, b) => b.lb - a.lb).slice(0, 40);
-    pre.textContent = list.map(r => {
-      const v = m.oos[r.key];
-      return `[${r.strategy || r.family}] ${r.dir} entry +${r.e || 0} · exp ${fmtSec(r.h * m.tf)}  ${(r.wr * 100).toFixed(0)}% n=${r.n} ${r.perWeek.toFixed(1)}/wk  test ${v.w}/${v.w + v.l}\n  ${E.describeKey(r.key)}` +
-        (r.blocks && r.blocks.length ? '\n    ⛔ ' + r.blocks.map(E.describeBlock).join('\n    ⛔ ') : '');
-    }).join('\n') || 'Koi validated rule nahi mila (data kam hai ya market random hai).';
+    if (!m.final) { pre.textContent = 'Purana model. "Learn history" dobara karein.'; return; }
+    const list = E.discover(m, 20);
+    const tfs = fmtSec(m.tf);
+    pre.textContent = `Bot ke dhoonde hue patterns · ${currentAsset()} ${tfs}\n✅ = sabit (seekhna + chunna + final test sab pass)\n👀 = achha lag raha hai, abhi data kam\n\n` +
+      (list.map((d, n) => `#${n + 1} ${d.proven ? '✅' : '👀'} ${d.name}\n   ${d.dir} · entry ${d.e ? '+' + d.e + ' candle' : 'abhi'} · expiry ${fmtSec(d.h * m.tf)} · ${d.strategy}\n` +
+        `   ${d.perWeek.toFixed(0)}/hafta · seekhne mein ${(d.learnWr * 100).toFixed(0)}% (${d.learnN}) · final test ${(d.finalW / (d.finalW + d.finalL) * 100).toFixed(0)}% (${d.finalW}W/${d.finalL}L)`).join('\n\n')
+      || 'Koi aisa pattern nahi mila jo seekhne aur final test dono mein jeete. Is pair/TF par edge nahi hai, doosra pair/TF try karein.');
   }
 
   function render() {

@@ -423,6 +423,18 @@
       const r = oos[k], t = r.w + r.l;
       r.validated = t >= o.minOosTrades && r.w / t > be;
     }
+    // every learned pattern on its own, on the final test part (for the Discover list)
+    const final = {};
+    for (let i = a2; i < n - 1; i++) {
+      for (const k of keysAt(F, i, o)) {
+        const r = trainRules[k];
+        if (!r || i + (r.e || 0) + r.h >= n) continue;
+        const res = outcome(candles, i, r.h, r.e || 0);
+        if (res === 0) continue;
+        const f = final[k] || (final[k] = { w: 0, l: 0, dir: r.dir, e: r.e || 0, h: r.h, wr: r.wr, n: r.n, perWeek: r.perWeek });
+        (res > 0) === (r.dir === 'BUY') ? f.w++ : f.l++;
+      }
+    }
     // final honest test: only validated rules, on data never used for learning or choosing
     const test = evalRange(a2, n, filtersHelp, oos);
     const trades = test.t, wins = test.w;
@@ -441,7 +453,7 @@
     return {
       version: 1, tf, opts: o, trainedAt: Date.now(),
       candles: n, from: candles[0].t, to: candles[n - 1].t,
-      rules, oos, validated, allowed,
+      rules, oos, validated, allowed, final,
       report: { rules: Object.keys(rules).length, validated,
         candleRules: Object.values(rules).filter(r => r.family === 'candle').length,
         comboRules: Object.values(rules).filter(r => r.family === 'combo').length, oosTrades: trades, oosWins: wins,
@@ -533,6 +545,23 @@
     return { count, grid, H, NE: o.entryDelays, perWeek: count / Math.max(weeks, 1e-9), all, recent, byCtx, last: last.slice(-10).reverse(), breakEven: breakEven(o.payout) };
   }
 
+  /** Discovered patterns ranked for people: proven first (learn + choose + final test all good). */
+  function discover(model, limit = 20) {
+    const be = breakEven(model.opts.payout), out = [];
+    for (const k in model.final || {}) { // pattern + entry + expiry chosen on the learn part only, judged on final part
+      const r = model.final[k], f = r, v = model.oos[k] || { w: 0, l: 0 };
+      const ft = f.w + f.l;
+      if (ft < 5) continue;
+      const lbF = wilsonLower(f.w, ft);
+      const proven = ft >= 15 && lbF > be && v.validated;
+      const promising = !proven && ft >= 10 && wilsonLower(f.w, ft, 1.0) > be && v.w + v.l >= 5 && v.w / (v.w + v.l) > be;
+      if (!proven && !promising) continue;
+      out.push({ key: k, name: describeKey(k), strategy: strategyOf(k), dir: r.dir, e: r.e || 0, h: r.h, perWeek: r.perWeek,
+        learnWr: r.wr, learnN: r.n, finalW: f.w, finalL: f.l, proven, score: lbF + (proven ? 1 : 0) });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
   /** Indexes where a key happened (for saving pattern images). */
   function occurrences(candles, model, key, limit = 5) {
     const F = features(candles, model.opts), out = [];
@@ -548,7 +577,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { discover, checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);
