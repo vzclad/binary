@@ -15,10 +15,10 @@
 ## Architecture
 - `extension/src/inject.js` (page world, `document_start`): wraps `window.WebSocket`, forwards message text via `window.postMessage`. [code]
 - `extension/src/parsers.js`: heuristic JSON parsing of ticks/candles + platform adapters (`quotex`, `iqoption`, `generic`): parse, current pair, demo check, Buy/Sell buttons, chart drag. [code]
-- `extension/src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys, learn with 70/30 validation, signal. Works in browser and Node. [code]
+- `extension/src/engine.js`: candle codes, context (structure HH/LL, EMA20/50 trend, RSI14, Bollinger), keys (+ multi-TF, sweep, S/R, time/vol, streak, divergence), learn with 60/20/20 split, fail-filters, strategy gating, signal. Works in browser and Node. [code]
 - `extension/src/content.js`: candle store (ticks → 5s..15m candles), Learn history (auto chart scroll), retrain every 50 closed candles, signal panel, voice, demo-only auto-trade, Start/Stop. [code]
 - `extension/src/background.js`: service worker, proxies extension → ML server calls. [code]
-- `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 70/30 compare, confidence threshold, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/ping`, `/result`, `/status`, GUI at `/` from `gui.html`). [code]
+- `server/`: `features.py` (ATR-scaled features, labels 1-5 candles), `models.py` (train LightGBM per horizon + LSTM, 60/20/20 split, threshold chosen on validation, edge from final test, save best to `server/models/`), `app.py` (`/train`, `/predict`, `/ping`, `/result`, `/status`, GUI at `/` from `gui.html`). [code]
 - `extension/popup.html` / `popup.js`: Start/Stop engine, show/hide panel (shares `settings` in storage). [code]
 - Storage keys: `settings`, `c:<platform>|<asset>|<tf>` (candles), `m:<platform>|<asset>|<tf>` (model). [code]
 

@@ -1,6 +1,8 @@
 # Progress
 
 ## Done
+- 2026-11-30: New strategies in engine: multi-TF (5x/15x trend), sweep/false breakout, S/R levels, time+volatility, streak, RSI divergence. [code]
+- 2026-11-30: Honest 3-way split (60 learn / 20 choose / 20 final test) in engine + ML server. Live signals only from strategies that pass final test (>=20 trades, lower bound > break-even). Random data: 5/5 seeds → no strategy allowed. [code]
 - 2026-11-29: Engine: candle codes, structure/trend/RSI/BB context, 1-4 candle keys, expiry 1-5 candles, 70/30 validation. [code]
 - 2026-11-29: Engine test passes: planted pattern found, random walk test win-rate ~51%. [code]
 - 2026-11-29: Extension: WebSocket capture, Quotex/IQ Option/generic adapters, panel, Learn history, auto retrain, voice, demo-only auto-trade. [code]
@@ -33,12 +35,10 @@
 5. Merge `feature/pattern-bot` into main. [chat]
 
 ## Known bugs
-- Validated rules are chosen on the same 30% test data that reports their win-rate → selection bias (EURUSD 1m: validated rules 61.9% on test, but all-rules test 49.2%). Fix: 3-way split (train / validate / final test). [code]
 - Panel can show "AI server offline" next to CONNECTED: text from last /train attempt, not refreshed. [chat]
 - Real Quotex <1m: history not loaded (only ~12 min of ticks). Debug file received was 5m (5m works: history candles `{asset,index,data:[{time,open,close,high,low}]}` parsed, 1769 candles). Need debug from 15s chart; Debug now also records outgoing requests. [code]
 - Quotex snaps chart back to live candle when scrolling stops [chat]; Learn history now drags non-stop every 250ms while waiting. Not tested on real Quotex. [code]
 - run.bat not tested on Windows after fix; user saw "path not found" + "Python nahi mila" on old version. [chat]
-- ML confidence threshold is chosen on the same 30% test data → reported AI win-rate is a bit optimistic. [code]
 - Random data: AI found 59.9% on test but correctly marked no edge (lower bound < break-even). [code]
 - Live pending-signal results use candle times; not checked on real data. [unverified]
 - `test/e2e.js` can hang on `ctx.close()`; now forced exit. [code]

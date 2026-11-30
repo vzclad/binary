@@ -23,7 +23,7 @@
     minSamples: 20,          // minimum times a pattern must appear
     minWinRate: 0.58,        // minimum in-sample win rate
     payout: 0.82,            // platform payout, used for break-even
-    trainSplit: 0.7,         // first 70% train, last 30% validation
+    trainSplit: 0.6,         // 60% learn, 20% choose, 20% final test
     minOosTrades: 10,        // minimum validation trades for a rule to be validated
     onlyValidated: true      // signals only from validated rules
   };
@@ -85,6 +85,79 @@
     return strong ? 'R' : 'r';
   }
 
+  // ---------- extra strategy context ----------
+  function extraContext(candles, atr, r) {
+    const n = candles.length;
+    const m = new Array(n).fill('X'), w = new Array(n).fill('N'), lv = new Array(n).fill('N'), k = new Array(n).fill('N'), dv = new Array(n).fill('N');
+    // candle size in seconds (median gap)
+    const gaps = [];
+    for (let i = 1; i < Math.min(n, 500); i++) gaps.push(candles[i].t - candles[i - 1].t);
+    gaps.sort((a, b) => a - b);
+    const tf = gaps[Math.floor(gaps.length / 2)] || 60;
+    // multi-timeframe: trend of 5x and 15x candles, only from COMPLETED higher candles (no look-ahead)
+    const htf = mult => {
+      const res = new Array(n).fill('F');
+      let gid = null, closes = [], e = null, prevE = [], cur = null;
+      const kf = 2 / 11;
+      for (let i = 0; i < n; i++) {
+        const g = Math.floor(candles[i].t / (tf * mult));
+        if (gid !== null && g !== gid) { // previous higher candle completed
+          e = e === null ? cur : cur * kf + e * (1 - kf);
+          prevE.push(e); if (prevE.length > 3) prevE.shift();
+          closes.push(cur);
+        }
+        gid = g; cur = candles[i].c;
+        if (prevE.length >= 3) {
+          const sl = prevE[2] - prevE[0], last = closes[closes.length - 1];
+          res[i] = sl > 0 && last > prevE[2] ? 'U' : sl < 0 && last < prevE[2] ? 'D' : 'F';
+        }
+      }
+      return res;
+    };
+    const t5 = htf(5), t15 = htf(15);
+    const piv = [];
+    for (let i = 0; i < n; i++) {
+      const c = candles[i], a = atr[i] || 1e-12;
+      m[i] = t5[i] === t15[i] && t5[i] !== 'F' ? t5[i] + t15[i] : 'X';
+      // sweep: wick breaks the last 20 high/low but closes back inside
+      if (i >= 21) {
+        let ph = -Infinity, pl = Infinity;
+        for (let j = i - 20; j < i; j++) { ph = Math.max(ph, candles[j].h); pl = Math.min(pl, candles[j].l); }
+        if (c.h > ph && c.c < ph) w[i] = 'bear';
+        else if (c.l < pl && c.c > pl) w[i] = 'bull';
+      }
+      // S/R: pivots (2 left / 2 right) confirmed 2 candles later; level needs >= 2 touches within 0.3 ATR
+      if (i >= 4) {
+        const j = i - 2, cj = candles[j];
+        const hi = [j - 2, j - 1, j + 1, j + 2].every(x => candles[x].h <= cj.h);
+        const lo = [j - 2, j - 1, j + 1, j + 2].every(x => candles[x].l >= cj.l);
+        if (hi) piv.push({ p: cj.h, i: j });
+        if (lo) piv.push({ p: cj.l, i: j });
+        while (piv.length && piv[0].i < i - 150) piv.shift();
+      }
+      for (const P of piv) {
+        if (P.i > i - 3) continue;
+        if (c.h >= P.p - 0.2 * a && c.l <= P.p + 0.2 * a) {
+          let touches = 0;
+          for (const Q of piv) if (Math.abs(Q.p - P.p) <= 0.3 * a) touches++;
+          if (touches >= 2) { lv[i] = P.p >= c.c ? 'R' : 'S'; break; }
+        }
+      }
+      // streak of same colour candles
+      let cnt = 0; const dir = Math.sign(c.c - c.o);
+      for (let j = i; j >= 0 && dir !== 0 && Math.sign(candles[j].c - candles[j].o) === dir; j--) cnt++;
+      if (cnt >= 3) k[i] = (dir > 0 ? 'U' : 'D') + Math.min(cnt, 5);
+      // RSI divergence: new 20-candle closing high/low but RSI weaker than its own 20-candle extreme
+      if (i >= 20) {
+        let mh = -Infinity, ml = Infinity, rh = -Infinity, rl = Infinity;
+        for (let j = i - 20; j < i; j++) { mh = Math.max(mh, candles[j].c); ml = Math.min(ml, candles[j].c); rh = Math.max(rh, r[j]); rl = Math.min(rl, r[j]); }
+        if (c.c > mh && r[i] < rh - 5) dv[i] = 'bear';
+        else if (c.c < ml && r[i] > rl + 5) dv[i] = 'bull';
+      }
+    }
+    return { m, w, lv, k, dv };
+  }
+
   function features(candles, opts) {
     const o = Object.assign({}, DEFAULTS, opts);
     const n = candles.length;
@@ -94,6 +167,7 @@
     const e20 = ema(closes, 20), e50 = ema(closes, 50);
     const r = rsi(closes, 14);
     const bb = bollinger(closes, 20, 2);
+    const X = extraContext(candles, atr, r);
     const F = new Array(n);
     const zones = []; // order blocks: {type:'D'|'S', l, h, at}
     for (let i = 0; i < n; i++) {
@@ -139,7 +213,7 @@
         }
       }
       const vr = (c.h - c.l) / (atr[i] || 1e-12);
-      F[i] = { code, st, tr, rs, bb: bp, z: zone, vol: vr > 1.5 ? 'H' : vr < 0.6 ? 'L' : 'N', hr: String(Math.floor(((c.t % 86400) / 3600) / 4)) };
+      F[i] = { code, st, tr, rs, bb: bp, z: zone, m: X.m[i], w: X.w[i], lv: X.lv[i], k: X.k[i], dv: X.dv[i], vol: vr > 1.5 ? 'H' : vr < 0.6 ? 'L' : 'N', hr: String(Math.floor(((c.t % 86400) / 3600) / 4)) };
     }
     return F;
   }
@@ -163,6 +237,15 @@
       out.push(`${seq}|S:${f.st}|R:${f.rs}`);
       out.push(`${seq}|T:${f.tr}|B:${f.bb}`);
       out.push(`${seq}|S:${f.st}|T:${f.tr}`);
+      // new strategies
+      out.push(`${seq}|M:${f.m}`);                 // multi-timeframe trend
+      out.push(`${seq}|M:${f.m}|S:${f.st}`);
+      out.push(`${seq}|W:${f.w}`);                 // false breakout / liquidity sweep
+      out.push(`${seq}|L:${f.lv}`);                // support / resistance level
+      out.push(`${seq}|L:${f.lv}|W:${f.w}`);
+      out.push(`${seq}|H:${f.hr}|V:${f.vol}`);     // time + volatility
+      out.push(`${seq}|K:${f.k}`);                 // streak of same colour candles
+      out.push(`${seq}|D:${f.dv}`);                // RSI divergence
     }
     return out;
   }
@@ -190,6 +273,12 @@
   }
 
   function familyOf(k) { return k.includes('|') ? 'combo' : 'candle'; }
+  const STRAT_TAGS = [['M:', 'multi-TF'], ['W:', 'sweep'], ['L:', 'S/R level'], ['H:', 'time/vol'], ['K:', 'streak'], ['D:', 'divergence'], ['Z:', 'supply/demand']];
+  function strategyOf(k) {
+    if (!k.includes('|')) return 'candle';
+    for (const [t, name] of STRAT_TAGS) if (k.includes('|' + t)) return name;
+    return 'indicator combo';
+  }
 
   function wilsonLower(wins, n, z = 1.64) {
     if (!n) return 0;
@@ -291,56 +380,62 @@
     const n = candles.length;
     if (n < WARMUP + 100) throw new Error(`Need at least ${WARMUP + 100} candles, got ${n}`);
     const F = features(candles, o);
-    const split = Math.floor(n * o.trainSplit);
-
-    // 1) train on first part, test on the rest (out-of-sample)
-    const trainStats = accumulate({}, candles, F, 0, split, o);
-    const wk = (a, b) => (candles[b - 1].t - candles[a].t) / 604800;
-    const trainRules = buildRules(trainStats, o, wk(0, split));
-    computeBlocks(trainRules, candles, F, 0, split, o);
-    // test without and with failure filters
-    function evalOos(useBlocks) {
-      const per = {}; let t = 0, w = 0;
-      for (let i = split; i < n - 1; i++) {
-        const sig = signalFrom(F, i, trainRules, Object.assign({}, o, { onlyValidated: false, useBlocks }), null);
-        if (!sig || i + sig.h >= n) continue;
+    // 3-way split: 60% learn, 20% choose (validate), last 20% final test never used for choosing
+    const a1 = Math.floor(n * o.trainSplit), a2 = Math.floor(n * (o.trainSplit + (1 - o.trainSplit) / 2));
+    const wk = (x, y) => (candles[y - 1].t - candles[x].t) / 604800;
+    const trainRules = buildRules(accumulate({}, candles, F, 0, a1, o), o, wk(0, a1));
+    computeBlocks(trainRules, candles, F, 0, a1, o);
+    function evalRange(from, to, useBlocks, oosMap) {
+      const per = {}, strat = {}; let t = 0, w = 0;
+      const opt = Object.assign({}, o, { onlyValidated: !!oosMap, useBlocks });
+      for (let i = from; i < to - 1; i++) {
+        const sig = signalFrom(F, i, trainRules, opt, oosMap);
+        if (!sig || i + sig.h >= to) continue;
         const r = outcome(candles, i, sig.h);
         if (r === 0) continue;
         const win = (r > 0) === (sig.dir === 'BUY');
         t++; if (win) w++;
         const rec = per[sig.key] || (per[sig.key] = { w: 0, l: 0 });
         win ? rec.w++ : rec.l++;
+        const st = strat[strategyOf(sig.key)] || (strat[strategyOf(sig.key)] = { w: 0, l: 0 });
+        win ? st.w++ : st.l++;
       }
-      return { per, t, w };
+      return { per, strat, t, w };
     }
-    const raw = evalOos(false), filt = evalOos(true);
+    const raw = evalRange(a1, a2, false), filt = evalRange(a1, a2, true);
     const rawWr = raw.t ? raw.w / raw.t : 0, filtWr = filt.t ? filt.w / filt.t : 0;
     const filtersHelp = filt.t >= 10 && filtWr > rawWr;
-    const use = filtersHelp ? filt : raw;
-    const oos = use.per, trades = use.t, wins = use.w;
+    const oos = (filtersHelp ? filt : raw).per;
     const be = breakEven(o.payout);
     for (const k in oos) {
       const r = oos[k], t = r.w + r.l;
       r.validated = t >= o.minOosTrades && r.w / t > be;
     }
+    // final honest test: only validated rules, on data never used for learning or choosing
+    const test = evalRange(a2, n, filtersHelp, oos);
+    const trades = test.t, wins = test.w;
 
-    // 2) final rules from all data (more samples), validation flags from step 1
+    // final rules from all data for live use; validation flags from the choose step
     const stats = accumulate({}, candles, F, 0, n, o);
     const rules = buildRules(stats, o, wk(0, n));
     computeBlocks(rules, candles, F, 0, n, o);
     if (!filtersHelp) for (const k in rules) rules[k].blocks = [];
+    for (const k in rules) rules[k].strategy = strategyOf(k);
     for (const k in oos) if (!rules[k]) oos[k].validated = false;
     const validated = Object.keys(rules).filter(k => oos[k] && oos[k].validated).length;
+    // only strategies that ALSO win on the final test may give live signals
+    const allowed = Object.entries(test.strat).filter(([, v]) => v.w + v.l >= 20 && wilsonLower(v.w, v.w + v.l) > be).map(([k]) => k);
 
     return {
       version: 1, tf, opts: o, trainedAt: Date.now(),
       candles: n, from: candles[0].t, to: candles[n - 1].t,
-      rules, oos, validated,
+      rules, oos, validated, allowed,
       report: { rules: Object.keys(rules).length, validated,
         candleRules: Object.values(rules).filter(r => r.family === 'candle').length,
         comboRules: Object.values(rules).filter(r => r.family === 'combo').length, oosTrades: trades, oosWins: wins,
         oosWinRate: trades ? wins / trades : 0, breakEven: be,
-        filters: { used: filtersHelp, rawTrades: raw.t, rawWinRate: rawWr, filteredTrades: filt.t, filteredWinRate: filtWr } }
+        filters: { used: filtersHelp, rawTrades: raw.t, rawWinRate: rawWr, filteredTrades: filt.t, filteredWinRate: filtWr },
+        strategies: test.strat, allowed }
     };
   }
 
@@ -348,7 +443,12 @@
   function signal(model, candles) {
     if (!model || candles.length < WARMUP + 5) return null;
     const F = features(candles, model.opts);
-    const sig = signalFrom(F, candles.length - 1, model.rules, model.opts, model.oos);
+    let rules = model.rules;
+    if (model.allowed) { // keep only strategies that passed the final test
+      rules = {};
+      for (const k in model.rules) if (model.allowed.includes(strategyOf(k))) rules[k] = model.rules[k];
+    }
+    const sig = signalFrom(F, candles.length - 1, rules, model.opts, model.oos);
     if (!sig) return null;
     const v = model.oos[sig.key];
     return Object.assign(sig, {
@@ -363,13 +463,18 @@
     'S:HH': 'at higher high', 'S:LL': 'at lower low', 'S:M': 'mid range',
     'T:U': 'uptrend', 'T:D': 'downtrend', 'T:F': 'flat',
     'R:OB': 'RSI overbought', 'R:OS': 'RSI oversold', 'R:N': 'RSI neutral',
+    'M:UU': '5x+15x TF uptrend', 'M:DD': '5x+15x TF downtrend', 'M:X': 'higher TF mixed',
+    'W:bear': 'bearish sweep (fake breakout up)', 'W:bull': 'bullish sweep (fake breakout down)', 'W:N': 'no sweep',
+    'L:R': 'at resistance level', 'L:S': 'at support level', 'L:N': 'no S/R level',
+    'V:H': 'high volatility', 'V:L': 'low volatility', 'V:N': 'normal volatility',
+    'D:bear': 'bearish RSI divergence', 'D:bull': 'bullish RSI divergence', 'D:N': 'no divergence',
     'Z:D': 'in demand/order block', 'Z:S': 'in supply/order block', 'Z:N': 'no zone',
     'B:A': 'close above BB', 'B:U': 'close below BB', 'B:tA': 'touched upper BB', 'B:tU': 'touched lower BB', 'B:I': 'inside BB'
   };
   function describeKey(key) {
     const [seq, ...ctx] = key.split('|');
-    return seq.split('').map(ch => CODE_NAMES[ch] || ch).join(' → ') +
-      (ctx.length ? ' | ' + ctx.map(c => CTX_NAMES[c] || c).join(', ') : '');
+    const nm = c => CTX_NAMES[c] || (c.startsWith('H:') ? `hours ${c.slice(2) * 4}-${c.slice(2) * 4 + 4} UTC` : c.startsWith('K:') ? (c === 'K:N' ? 'no streak' : `${c[3]} ${c[2] === 'U' ? 'green' : 'red'} candles in a row`) : c);
+    return seq.split('').map(ch => CODE_NAMES[ch] || ch).join(' → ') + (ctx.length ? ' | ' + ctx.map(nm).join(', ') : '');
   }
 
   const ATTR_NAMES = { st: 'structure', tr: 'trend', rs: 'RSI', bb: 'Bollinger', z: 'zone', vol: 'volatility', hr: 'hour block (UTC/4h)', prev: 'candle before pattern' };
@@ -394,7 +499,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);

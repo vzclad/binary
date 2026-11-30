@@ -17,3 +17,5 @@
 - 2026-11-29: Connection check = extension pings /ping every 5s; server shows connected if ping < 15s old. [code]
 - 2026-11-29: Server port 8799. Reason: 8765 clashed with another program (old bot) on user PC. Rejected: keep 8765 + filter noise only. [chat]
 - 2026-11-29: Failure filters = condition values with >=8 trades and win-rate below break-even and 15pt below rule; used only if they raise test win-rate. Reason: block losing situations without overfitting. Rejected: always apply filters. [code]
+- 2026-11-30: 3-way split (60/20/20); final test only for reporting + gating strategies. Reason: 2-way split picked rules on test data (fake 62%). Rejected: 70/30. [code]
+- 2026-11-30: Strategy allowed live only if final test >= 20 trades and Wilson lower bound (z=1.64) > break-even. Reason: z=1 / 5 trades let random data pass. [code]

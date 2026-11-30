@@ -113,6 +113,14 @@ def best_threshold(p, y, breakeven, min_trades):
     return best
 
 
+def apply_thr(p, y, thr):
+    ok = y >= 0
+    buy, sell = (p >= thr) & ok, (p <= 1 - thr) & ok
+    n = int((buy | sell).sum())
+    w = int(((buy & (y == 1)) | (sell & (y == 0))).sum())
+    return dict(trades=n, wins=w, winrate=w / n if n else 0.0)
+
+
 def train(platform, pair, tf, candles, payout=0.82):
     t0 = time.time()
     n = len(candles)
@@ -120,11 +128,12 @@ def train(platform, pair, tf, candles, payout=0.82):
         raise ValueError(f"need at least 600 candles, got {n}")
     F, Y = per_candle(candles), labels(candles)
     idx = np.arange(WARMUP, n - 1)
-    split = int(len(idx) * 0.7)
-    tr, te = idx[:split], idx[split:]
-    inner = int(len(tr) * 0.85)
+    # 3-way split: 60% learn, 20% choose model/threshold, 20% final test (never used for choosing)
+    split, s2 = int(len(idx) * 0.6), int(len(idx) * 0.8)
+    va, te = idx[split:s2], idx[s2:]
+    inner = int(split * 0.85)
     breakeven = 1 / (1 + payout)
-    min_trades = max(20, len(te) // 50)
+    min_trades = max(20, len(va) // 50)
 
     results = []
     # LightGBM, one model per horizon
@@ -132,20 +141,25 @@ def train(platform, pair, tf, candles, payout=0.82):
     for h in range(HORIZONS):
         y = Y[idx, h]
         m = train_lgb(Xf[:split], y[:split], 300)
-        r = best_threshold(m.predict(Xf[split:]), y[split:], breakeven, min_trades)
+        r = best_threshold(m.predict(Xf[split:s2]), y[split:s2], breakeven, min_trades)
         if r:
-            results.append(dict(model="lightgbm", h=h + 1, **r))
+            results.append(dict(model="lightgbm", h=h + 1, **r, test=apply_thr(m.predict(Xf[s2:]), y[s2:], r["thr"])))
     # LSTM, all horizons at once
     Xs = sequences(F, idx)
     net, ep = train_lstm(Xs[:inner], Y[idx[:inner]], 40, Xs[inner:split], Y[idx[inner:split]])
-    P = lstm_predict(net, Xs[split:])
+    Pv, Pt = lstm_predict(net, Xs[split:s2]), lstm_predict(net, Xs[s2:])
     for h in range(HORIZONS):
-        r = best_threshold(P[:, h], Y[te, h], breakeven, min_trades)
+        r = best_threshold(Pv[:, h], Y[va, h], breakeven, min_trades)
         if r:
-            results.append(dict(model="lstm", h=h + 1, **r))
+            results.append(dict(model="lstm", h=h + 1, **r, test=apply_thr(Pt[:, h], Y[te, h], r["thr"])))
 
     results.sort(key=lambda r: r["lb"], reverse=True)
     best = results[0] if results else None
+    if best:  # report the honest final-test numbers; edge only if the final test also beats break-even
+        best["val_winrate"], best["val_trades"] = best["winrate"], best["trades"]
+        t = best["test"]
+        best["winrate"], best["trades"], best["wins"] = t["winrate"], t["trades"], t["wins"]
+        best["edge"] = best["edge"] and t["trades"] >= 10 and wilson_lower(t["wins"], t["trades"], 1.0) > breakeven
 
     # retrain the winner on all data and save
     path = model_path(platform, pair, tf)
