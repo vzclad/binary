@@ -20,3 +20,5 @@
 - 2026-11-30: 3-way split (60/20/20); final test only for reporting + gating strategies. Reason: 2-way split picked rules on test data (fake 62%). Rejected: 70/30. [code]
 - 2026-11-30: Strategy allowed live only if final test >= 20 trades and Wilson lower bound (z=1.64) > break-even. Reason: z=1 / 5 trades let random data pass. [code]
 - 2026-11-30: Entry delay (0-2 candles) searched per pattern together with expiry (15 combos). Reason: user wants best entry + expiry. Risk: more combos = more false positives; covered by final-test gating. [chat]
+- 2026-11-30: ✅ proven = final-test p-value vs coin flip passes Benjamini-Hochberg (FDR 5%) across all candidates + win-rate >= break-even + 2pt. Reason: thousands of patterns tested → per-pattern z=1.64 let random data pass. Rejected: Bonferroni (too strict, killed 34W/9L pattern). [code]
+- 2026-11-30: Payout never from max % on page; from Investment/Payout amounts, else safe 0.80. [code]

@@ -84,7 +84,9 @@
     if (dbg.length > 400) dbg.splice(0, dbg.length - 400);
   }
   function saveDebug() {
-    const blob = new Blob([JSON.stringify({ platform: PLATFORM, url: location.pathname, pair: AD.currentPair(), assets: assets().map(a => [a, Object.keys(store[a]).map(tf => tf + ':' + store[a][tf].length).join(' ')]), messages: dbg }, null, 1)], { type: 'application/json' });
+    const ca = currentAsset(), ctf = ca ? currentTf(ca) : 0;
+    const candles = ca ? series(ca, ctf).map(c => [c.t, c.o, c.h, c.l, c.c]) : [];
+    const blob = new Blob([JSON.stringify({ platform: PLATFORM, url: location.pathname, pair: AD.currentPair(), payout: readPayout(), candlesOf: [ca, ctf], candles, assets: assets().map(a => [a, Object.keys(store[a]).map(tf => tf + ':' + store[a][tf].length).join(' ')]), messages: dbg }, null, 1)], { type: 'application/json' });
     download(URL.createObjectURL(blob), `debug_${PLATFORM}_${stamp(Date.now() / 1000)}.json`);
     status('Debug file Downloads mein save hui. Ye file bhejein.');
   }
@@ -258,9 +260,7 @@
   function readPayout() {
     const manual = parseFloat(settings.payoutPct);
     if (manual >= 10 && manual <= 100) return manual / 100;
-    const m = document.body.innerText.slice(0, 20000).match(/(\d{2})\s?%/g);
-    const vals = (m || []).map(x => parseInt(x, 10)).filter(v => v >= 50 && v <= 100);
-    return vals.length ? Math.max(...vals) / 100 : 0.8;
+    return AD.payout ? AD.payout() : 0.8;
   }
 
   // ---------- UI ----------
@@ -358,7 +358,7 @@
     const tfs = fmtSec(m.tf);
     pre.textContent = `Bot ke dhoonde hue patterns · ${currentAsset()} ${tfs}\n✅ = sabit (seekhna + chunna + final test sab pass)\n👀 = achha lag raha hai, abhi data kam\n\n` +
       (list.map((d, n) => `#${n + 1} ${d.proven ? '✅' : '👀'} ${d.name}\n   ${d.dir} · entry ${d.e ? '+' + d.e + ' candle' : 'abhi'} · expiry ${fmtSec(d.h * m.tf)} · ${d.strategy}\n` +
-        `   ${d.perWeek.toFixed(0)}/hafta · seekhne mein ${(d.learnWr * 100).toFixed(0)}% (${d.learnN}) · final test ${(d.finalW / (d.finalW + d.finalL) * 100).toFixed(0)}% (${d.finalW}W/${d.finalL}L)`).join('\n\n')
+        `   ${d.perWeek.toFixed(0)}/hafta (~${(d.perWeek / 5).toFixed(1)}/din) · seekhne mein ${(d.learnWr * 100).toFixed(0)}% (${d.learnN}) · final test ${(d.finalW / (d.finalW + d.finalL) * 100).toFixed(0)}% (${d.finalW}W/${d.finalL}L)`).join('\n\n')
       || 'Koi aisa pattern nahi mila jo seekhne aur final test dono mein jeete. Is pair/TF par edge nahi hai, doosra pair/TF try karein.');
   }
 

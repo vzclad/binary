@@ -156,7 +156,24 @@
         else if (c.c < ml && r[i] > rl + 5) dv[i] = 'bull';
       }
     }
-    return { m, w, lv, k, dv };
+    // swing type of each candle: is it a new swing low / high, and higher or lower than the previous confirmed swing?
+    // previous swings = pivots (2 left / 2 right) already confirmed before this candle -> no look-ahead
+    const sw = new Array(n).fill('N');
+    let lastLow = null, lastHigh = null;
+    for (let i = 0; i < n; i++) {
+      const j = i - 2;
+      if (j >= 2 && j + 2 < n) {
+        if ([j - 2, j - 1, j + 1, j + 2].every(x => candles[x].l >= candles[j].l)) lastLow = candles[j].l;
+        if ([j - 2, j - 1, j + 1, j + 2].every(x => candles[x].h <= candles[j].h)) lastHigh = candles[j].h;
+      }
+      if (i < 10) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (let q = i - 10; q < i; q++) { lo = Math.min(lo, candles[q].l); hi = Math.max(hi, candles[q].h); }
+      const c = candles[i];
+      if (c.l < lo && lastLow !== null) sw[i] = c.l < lastLow ? 'LL' : 'HL';
+      else if (c.h > hi && lastHigh !== null) sw[i] = c.h > lastHigh ? 'HH' : 'LH';
+    }
+    return { m, w, lv, k, dv, sw };
   }
 
   function features(candles, opts) {
@@ -214,7 +231,7 @@
         }
       }
       const vr = (c.h - c.l) / (atr[i] || 1e-12);
-      F[i] = { code, st, tr, rs, bb: bp, z: zone, m: X.m[i], w: X.w[i], lv: X.lv[i], k: X.k[i], dv: X.dv[i], vol: vr > 1.5 ? 'H' : vr < 0.6 ? 'L' : 'N', hr: String(Math.floor(((c.t % 86400) / 3600) / 4)) };
+      F[i] = { code, st, tr, rs, bb: bp, z: zone, m: X.m[i], w: X.w[i], lv: X.lv[i], k: X.k[i], dv: X.dv[i], sw: X.sw[i], vol: vr > 1.5 ? 'H' : vr < 0.6 ? 'L' : 'N', hr: String(Math.floor(((c.t % 86400) / 3600) / 4)) };
     }
     return F;
   }
@@ -248,12 +265,16 @@
       out.push(`${seq}|H:${f.hr}|V:${f.vol}`);     // time + volatility
       out.push(`${seq}|K:${f.k}`);                 // streak of same colour candles
       out.push(`${seq}|D:${f.dv}`);                // RSI divergence
+      // pattern that STARTS at a swing point (HH / HL / LH / LL) and continues with the next candles
+      const first = F[i - L + 1];
+      if (first.sw !== 'N') out.push(`${seq}|P:${first.sw}`);
       // loose candles: any buy / any sell / hammer / bear pin / doji
       if (L >= 2) {
         let cs = '';
         for (let j = i - L + 1; j <= i; j++) cs += LOOSE[F[j].code];
         out.push(`~${cs}`);
         out.push(`~${cs}|S:${f.st}`);
+        if (first.sw !== 'N') out.push(`~${cs}|P:${first.sw}`);
       }
     }
     return out;
@@ -283,9 +304,9 @@
   }
 
   function familyOf(k) { return k.includes('|') ? 'combo' : 'candle'; }
-  const STRAT_TAGS = [['M:', 'multi-TF'], ['W:', 'sweep'], ['L:', 'S/R level'], ['H:', 'time/vol'], ['K:', 'streak'], ['D:', 'divergence'], ['Z:', 'supply/demand']];
+  const STRAT_TAGS = [['P:', 'swing start'], ['M:', 'multi-TF'], ['W:', 'sweep'], ['L:', 'S/R level'], ['H:', 'time/vol'], ['K:', 'streak'], ['D:', 'divergence'], ['Z:', 'supply/demand']];
   function strategyOf(k) {
-    if (k[0] === '~') return k.includes('|') ? 'loose + structure' : 'loose candle';
+    if (k[0] === '~') return k.includes('|P:') ? 'swing start' : k.includes('|') ? 'loose + structure' : 'loose candle';
     if (!k.includes('|')) return 'candle';
     for (const [t, name] of STRAT_TAGS) if (k.includes('|' + t)) return name;
     return 'indicator combo';
@@ -298,6 +319,26 @@
   }
 
   function breakEven(payout) { return 1 / (1 + payout); }
+
+  // ---------- multiple-testing safe statistics ----------
+  function normCdf(z) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
+    const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+    return z > 0 ? 1 - p : p;
+  }
+  /** one-sided p-value: chance to get >= w wins out of n by pure luck (coin flip) */
+  function pLuck(w, n) {
+    if (!n) return 1;
+    return 1 - normCdf((w - 0.5 - n / 2) / Math.sqrt(n / 4));
+  }
+  /** Benjamini-Hochberg: which of many tests are real at false-discovery rate q */
+  function bhPass(pvals, q = 0.1) {
+    const idx = pvals.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]), m = idx.length;
+    let k = -1;
+    idx.forEach(([p], r) => { if (p <= q * (r + 1) / m) k = r; });
+    return new Set(idx.slice(0, k + 1).map(x => x[1]));
+  }
+  const MARGIN = 0.02; // win-rate must beat break-even by at least 2 points
 
   function buildRules(stats, o, weeks) {
     const rules = {};
@@ -448,7 +489,9 @@
     for (const k in oos) if (!rules[k]) oos[k].validated = false;
     const validated = Object.keys(rules).filter(k => oos[k] && oos[k].validated).length;
     // only strategies that ALSO win on the final test may give live signals
-    const allowed = Object.entries(test.strat).filter(([, v]) => v.w + v.l >= 20 && wilsonLower(v.w, v.w + v.l) > be).map(([k]) => k);
+    const sEntries = Object.entries(test.strat).filter(([, v]) => v.w + v.l >= 20);
+    const sPass = bhPass(sEntries.map(([, v]) => pLuck(v.w, v.w + v.l)), 0.05);
+    const allowed = sEntries.filter(([, v], i) => sPass.has(i) && v.w / (v.w + v.l) >= be + MARGIN).map(([k]) => k);
 
     return {
       version: 1, tf, opts: o, trainedAt: Date.now(),
@@ -499,6 +542,7 @@
     'L:R': 'at resistance level', 'L:S': 'at support level', 'L:N': 'no S/R level',
     'V:H': 'high volatility', 'V:L': 'low volatility', 'V:N': 'normal volatility',
     'D:bear': 'bearish RSI divergence', 'D:bull': 'bullish RSI divergence', 'D:N': 'no divergence',
+    'P:LL': 'starts at lower low', 'P:HL': 'starts at higher low', 'P:HH': 'starts at higher high', 'P:LH': 'starts at lower high',
     'Z:D': 'in demand/order block', 'Z:S': 'in supply/order block', 'Z:N': 'no zone',
     'B:A': 'close above BB', 'B:U': 'close below BB', 'B:tA': 'touched upper BB', 'B:tU': 'touched lower BB', 'B:I': 'inside BB'
   };
@@ -555,16 +599,22 @@
   /** Discovered patterns ranked for people: proven first (learn + choose + final test all good). */
   function discover(model, limit = 20) {
     const be = breakEven(model.opts.payout), out = [];
-    for (const k in model.final || {}) { // pattern + entry + expiry chosen on the learn part only, judged on final part
-      const r = model.final[k], f = r, v = model.oos[k] || { w: 0, l: 0 };
-      const ft = f.w + f.l;
-      if (ft < 5) continue;
-      const lbF = wilsonLower(f.w, ft);
-      const proven = ft >= 15 && lbF > be && v.validated;
-      const promising = !proven && ft >= 10 && wilsonLower(f.w, ft, 1.0) > be && v.w + v.l >= 5 && v.w / (v.w + v.l) > be;
+    // candidates: chosen on the learn part, passed the choose part; judged once on the untouched final part
+    const cands = [];
+    for (const k in model.final || {}) {
+      const f = model.final[k], v = model.oos[k] || { w: 0, l: 0 }, ft = f.w + f.l;
+      if (ft >= 5) cands.push({ k, f, v, ft });
+    }
+    // many patterns are tested at once -> control false discoveries (Benjamini-Hochberg, 10%)
+    const strong = cands.filter(c => c.ft >= 15 && c.v.validated);
+    const pass = bhPass(strong.map(c => pLuck(c.f.w, c.ft)), 0.05);
+    const provenSet = new Set(strong.filter((c, i) => pass.has(i) && c.f.w / c.ft >= be + MARGIN).map(c => c.k));
+    for (const { k, f, v, ft } of cands) {
+      const proven = provenSet.has(k);
+      const promising = !proven && ft >= 10 && pLuck(f.w, ft) < 0.05 && f.w / ft > be && v.w + v.l >= 5 && v.w / (v.w + v.l) > be;
       if (!proven && !promising) continue;
-      out.push({ key: k, name: describeKey(k), strategy: strategyOf(k), dir: r.dir, e: r.e || 0, h: r.h, perWeek: r.perWeek,
-        learnWr: r.wr, learnN: r.n, finalW: f.w, finalL: f.l, proven, score: lbF + (proven ? 1 : 0) });
+      out.push({ key: k, name: describeKey(k), strategy: strategyOf(k), dir: f.dir, e: f.e || 0, h: f.h, perWeek: f.perWeek,
+        learnWr: f.wr, learnN: f.n, finalW: f.w, finalL: f.l, proven, pLuck: pLuck(f.w, ft), score: (proven ? 1 : 0) + wilsonLower(f.w, ft) });
     }
     return out.sort((a, b) => b.score - a.score).slice(0, limit);
   }
@@ -627,7 +677,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { fullScan, discover, checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { pLuck, bhPass, fullScan, discover, checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);

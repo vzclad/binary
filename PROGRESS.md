@@ -1,6 +1,9 @@
 # Progress
 
 ## Done
+- 2026-11-30: Swing points HH/HL/LH/LL + patterns that START at a swing candle (e.g. hammer at lower low → next candles). Discover shows signals per day. [code]
+- 2026-11-30: Deep check found real mistake: payout auto-read took biggest % on page (92-96%) → break-even too low → random data gave 5 fake ✅ + 285 live signals at 53.7%. Fixed: payout from "Investment/Payout $" (else % next to pair, else safe 80%), + Benjamini-Hochberg 5% FDR for ✅ and strategies. Now random data @82%: 0 fake ✅, 0 signals. [code]
+- 2026-11-30: Debug file now includes candles of current pair/TF (for offline deep study). [code]
 - 2026-11-30: EURUSD 15m (20000 candles): 5 ✅ patterns in Discover (e.g. doji at lower low → SELL 75m, final 79% 34W/9L; sell → bull engulfing → SELL 45m, final 63% 55W/33L). [chat]
 - 2026-11-30: Live signals now also from each ✅ proven pattern (its own entry/expiry), not only whole strategies. Test: learn 20000, unseen 6000 → 66 signals, 67% win. [code]
 - 2026-11-30: Payout % field in panel (manual override; auto shows guess). [code]
@@ -54,6 +57,5 @@
 
 ## Open questions
 - User's live pattern (hammer → strong candle → next same way, 1m) not surfaced by engine; "strong" definition may be too strict (body>=60% range and >=0.8 ATR). Check with Pattern check on real data. [chat]
-- Payout auto-read may be wrong (EURUSD showed break-even 51% = 96% payout). [chat]
 - Real platform WebSocket formats differ from parser guesses? [unverified]
 - Allow auto-trade on real account ever? (currently demo-only) [chat]

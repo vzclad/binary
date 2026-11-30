@@ -124,6 +124,23 @@
     return true;
   }
 
+  // payout from the trade panel: "Investment 1 $ ... Payout 1.82 $" -> 0.82; else % shown next to the open pair;
+  // else a safe 80% (never the biggest % on the page: other assets/bonus banners show bigger numbers)
+  function readPayoutFromPage(pairText) {
+    const txt = (document.body.innerText || '').slice(0, 30000);
+    const inv = txt.match(/Investment[^\d]{0,40}([\d.,]+)\s*\$/i), pay = txt.match(/Payout[^\d]{0,40}([\d.,]+)\s*\$/i);
+    if (inv && pay) {
+      const I = parseFloat(inv[1].replace(',', '.')), P = parseFloat(pay[1].replace(',', '.'));
+      if (I > 0 && P > I && P / I - 1 <= 1) return P / I - 1;
+    }
+    if (pairText) {
+      const esc = pairText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = txt.match(new RegExp(esc + '[^%\\n]{0,20}?(\\d{2,3})\\s?%'));
+      if (m && +m[1] >= 30 && +m[1] <= 100) return +m[1] / 100;
+    }
+    return 0.8;
+  }
+
   const adapters = {
     quotex: {
       name: 'Quotex',
@@ -134,6 +151,7 @@
         const t = textOf('.tab.selected .tab__label, .asset-select__button, [class*="tab"][class*="active"] [class*="label"]');
         return t;
       },
+      payout() { return readPayoutFromPage(this.currentPair()); },
       isDemo() { return /demo account/i.test(document.body.innerText.slice(0, 5000)) || /demo-trade/.test(location.pathname); },
       buyButton: () => findButton(['Buy', 'Up']),
       sellButton: () => findButton(['Sell', 'Down']),
@@ -153,6 +171,7 @@
         return genericExtract(j.msg ?? j, j.msg && j.msg.active_id != null ? String(j.msg.active_id) : null);
       },
       currentPair() { return textOf('[class*="active"][class*="tab"] [class*="name"], [data-test-id="asset-name"]'); },
+      payout() { return readPayoutFromPage(this.currentPair()); },
       isDemo() { return /practice|demo/i.test(document.body.innerText.slice(0, 5000)); },
       buyButton: () => findButton(['Higher', 'Call', 'Up', 'Buy']),
       sellButton: () => findButton(['Lower', 'Put', 'Down', 'Sell']),
@@ -163,6 +182,7 @@
       match: () => true,
       parse(text) { const j = toJSON(text); return j ? genericExtract(j) : null; },
       currentPair: () => '',
+      payout: () => readPayoutFromPage(''),
       isDemo() { return /demo|practice/i.test(document.body.innerText.slice(0, 5000)); },
       buyButton: () => findButton(['Buy', 'Up', 'Higher', 'Call']),
       sellButton: () => findButton(['Sell', 'Down', 'Lower', 'Put']),
