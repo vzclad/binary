@@ -1,6 +1,7 @@
 # Progress
 
 ## Done
+- 2026-11-30: Panel layout fix: big "Learn history" button, 5 small buttons in one grid row, checkboxes in one line, page CSS can't break panel fonts. [code]
 - 2026-11-30: New strategies in engine: multi-TF (5x/15x trend), sweep/false breakout, S/R levels, time+volatility, streak, RSI divergence. [code]
 - 2026-11-30: Honest 3-way split (60 learn / 20 choose / 20 final test) in engine + ML server. Live signals only from strategies that pass final test (>=20 trades, lower bound > break-even). Random data: 5/5 seeds → no strategy allowed. [code]
 - 2026-11-29: Engine: candle codes, structure/trend/RSI/BB context, 1-4 candle keys, expiry 1-5 candles, 70/30 validation. [code]

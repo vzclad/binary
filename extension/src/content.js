@@ -270,17 +270,17 @@
       <div class="bb-box"><div class="bb-label">AI MODEL (server) · <span id="bb-srv">checking…</span></div><div id="bb-ai">–</div></div>
       <div class="bb-box"><div class="bb-label">LIVE RESULTS</div><div id="bb-live">–</div><div id="bb-hist" class="bb-hist"></div></div>
       <div id="bb-status" class="bb-status">Waiting for chart data…</div>
-      <div class="bb-row">
-        <button id="bb-learn">Learn history</button>
+      <button id="bb-learn" class="bb-main">Learn history</button>
+      <div class="bb-btns">
         <button id="bb-analyze">Analyze</button>
         <button id="bb-rules">Rules</button>
-        <button id="bb-img">Save images</button>
+        <button id="bb-exp">Export</button>
+        <button id="bb-img">Images</button>
         <button id="bb-dbg">Debug</button>
-        <button id="bb-exp">Export patterns</button>
       </div>
-      <div class="bb-row bb-checks">
+      <div class="bb-checks">
         <label><input type="checkbox" id="bb-voice"> Voice</label>
-        <label><input type="checkbox" id="bb-auto"> Auto-trade (demo)</label>
+        <label><input type="checkbox" id="bb-auto"> Auto-trade</label>
         <label><input type="checkbox" id="bb-ml"> AI server</label>
       </div>
       <pre id="bb-rules-list" hidden></pre>
