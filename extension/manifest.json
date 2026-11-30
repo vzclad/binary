@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Indicator Bot",
+  "version": "0.1.0",
+  "description": "Learns which indicator combinations win from chart history (per timeframe and expiry) and shows non-repaint signals.",
+  "permissions": ["storage", "unlimitedStorage"],
+  "action": { "default_title": "Indicator Bot", "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["*://*.quotex.com/*", "*://*.qxbroker.com/*", "*://*.market-qx.pro/*", "*://*.iqoption.com/*"],
+      "js": ["src/inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.quotex.com/*", "*://*.qxbroker.com/*", "*://*.market-qx.pro/*", "*://*.iqoption.com/*"],
+      "js": ["src/indicators.js", "src/learner.js", "src/parsers.js", "src/content.js"],
+      "css": ["src/panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

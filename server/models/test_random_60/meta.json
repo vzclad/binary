@@ -1,0 +1,182 @@
+{
+ "platform": "test",
+ "pair": "random",
+ "tf": 60,
+ "candles": 4000,
+ "trained_at": 1796020624,
+ "payout": 0.82,
+ "breakeven": 0.5494505494505495,
+ "best": {
+  "model": "lightgbm",
+  "h": 1,
+  "thr": 0.7,
+  "trades": 84,
+  "wins": 38,
+  "winrate": 0.4523809523809524,
+  "lb": 0.4992938951016704,
+  "edge": false,
+  "test": {
+   "trades": 84,
+   "wins": 38,
+   "winrate": 0.4523809523809524
+  },
+  "val_winrate": 0.5882352941176471,
+  "val_trades": 85
+ },
+ "results": [
+  {
+   "model": "lightgbm",
+   "h": 1,
+   "thr": 0.7,
+   "trades": 84,
+   "wins": 38,
+   "winrate": 0.4523809523809524,
+   "lb": 0.4992938951016704,
+   "edge": false,
+   "test": {
+    "trades": 84,
+    "wins": 38,
+    "winrate": 0.4523809523809524
+   },
+   "val_winrate": 0.5882352941176471,
+   "val_trades": 85
+  },
+  {
+   "model": "lstm",
+   "h": 5,
+   "thr": 0.5,
+   "trades": 788,
+   "wins": 416,
+   "winrate": 0.5279187817258884,
+   "lb": 0.4987075888158035,
+   "edge": false,
+   "test": {
+    "trades": 784,
+    "wins": 421,
+    "winrate": 0.5369897959183674
+   }
+  },
+  {
+   "model": "lstm",
+   "h": 4,
+   "thr": 0.51,
+   "trades": 776,
+   "wins": 409,
+   "winrate": 0.5270618556701031,
+   "lb": 0.4976259029942611,
+   "edge": false,
+   "test": {
+    "trades": 762,
+    "wins": 408,
+    "winrate": 0.5354330708661418
+   }
+  },
+  {
+   "model": "lstm",
+   "h": 3,
+   "thr": 0.5,
+   "trades": 788,
+   "wins": 411,
+   "winrate": 0.5215736040609137,
+   "lb": 0.4923657187638154,
+   "edge": false,
+   "test": {
+    "trades": 786,
+    "wins": 424,
+    "winrate": 0.539440203562341
+   }
+  },
+  {
+   "model": "lstm",
+   "h": 1,
+   "thr": 0.5,
+   "trades": 788,
+   "wins": 403,
+   "winrate": 0.5114213197969543,
+   "lb": 0.48222848654344974,
+   "edge": false,
+   "test": {
+    "trades": 788,
+    "wins": 402,
+    "winrate": 0.5101522842639594
+   }
+  },
+  {
+   "model": "lightgbm",
+   "h": 3,
+   "thr": 0.51,
+   "trades": 748,
+   "wins": 358,
+   "winrate": 0.4786096256684492,
+   "lb": 0.4487851550900269,
+   "edge": false,
+   "test": {
+    "trades": 745,
+    "wins": 370,
+    "winrate": 0.4966442953020134
+   }
+  },
+  {
+   "model": "lightgbm",
+   "h": 2,
+   "thr": 0.62,
+   "trades": 340,
+   "wins": 167,
+   "winrate": 0.49117647058823527,
+   "lb": 0.44695668003170197,
+   "edge": false,
+   "test": {
+    "trades": 314,
+    "wins": 156,
+    "winrate": 0.4968152866242038
+   }
+  },
+  {
+   "model": "lstm",
+   "h": 2,
+   "thr": 0.5,
+   "trades": 788,
+   "wins": 375,
+   "winrate": 0.47588832487309646,
+   "lb": 0.44684258880896743,
+   "edge": false,
+   "test": {
+    "trades": 787,
+    "wins": 347,
+    "winrate": 0.4409148665819568
+   }
+  },
+  {
+   "model": "lightgbm",
+   "h": 4,
+   "thr": 0.51,
+   "trades": 761,
+   "wins": 355,
+   "winrate": 0.4664914586070959,
+   "lb": 0.43700335736645535,
+   "edge": false,
+   "test": {
+    "trades": 742,
+    "wins": 367,
+    "winrate": 0.4946091644204852
+   }
+  },
+  {
+   "model": "lightgbm",
+   "h": 5,
+   "thr": 0.5,
+   "trades": 788,
+   "wins": 362,
+   "winrate": 0.4593908629441624,
+   "lb": 0.4304634443748893,
+   "edge": false,
+   "test": {
+    "trades": 784,
+    "wins": 403,
+    "winrate": 0.514030612244898
+   }
+  }
+ ],
+ "nf": 19,
+ "seconds": 20.4
+}
