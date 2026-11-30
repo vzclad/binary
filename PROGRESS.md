@@ -1,6 +1,7 @@
 # Progress
 
 ## Done
+- 2026-11-30: "Full scan" button: every 1-5 candle sequence (exact + loose) × anywhere/HH/LL/mid, BUY win % at 1..5 candles, best dir/expiry, final 20% check → CSV + top 12 in panel. 20000 candles in ~0.4s. [code]
 - 2026-11-30: "Discover" button (was Rules): bot's own found patterns in plain words, ✅ proven (learn+choose+final pass) / 👀 watch, with entry, expiry, per week, learn % vs final %. Test: planted user-style pattern (hammer → any buy → up) found as #1 ✅; random data 0 ✅. [code]
 - 2026-11-30: Loose candle patterns (any buy / any sell / hammer / bear pin / doji, 2-4 candles) auto-discovered. Every pattern tested with entry delay 0/1/2 candles × expiry 1-5; best combo becomes the rule. Panel shows "Entry: ABHI / N candle ruk kar". Pattern check shows entry × expiry grid. [code]
 - 2026-11-30: "Pattern check" in panel: presets (hammer→buy, bear pin→sell, strict/loose) + custom tokens; shows count, per week, win % per expiry (all vs last 20%), by HH/LL/mid, last 10 times. [code]

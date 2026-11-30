@@ -280,6 +280,7 @@
         <button id="bb-analyze">Analyze</button>
         <button id="bb-rules">Discover</button>
         <button id="bb-exp">Export</button>
+        <button id="bb-scan">Full scan</button>
         <button id="bb-img">Images</button>
         <button id="bb-dbg">Debug</button>
       </div>
@@ -315,6 +316,7 @@
     $('#bb-img').onclick = saveImages;
     $('#bb-dbg').onclick = saveDebug;
     $('#bb-chk').onclick = checkUserPattern;
+    $('#bb-scan').onclick = runFullScan;
     $('#bb-exp').onclick = exportPatterns;
     $('#bb-pair').onchange = e => save({ pair: e.target.value });
     $('#bb-tf').onchange = e => save({ tf: e.target.value });
@@ -460,6 +462,37 @@
     for (const x of r.last) lines.push(`  ${stamp(x.t).replace('_', ' ')}  ${x.res}`);
     const pre = $('#bb-rules-list'); pre.hidden = false; pre.textContent = lines.join('\n');
     status('Pattern check mukammal. Neeche dekhein.');
+  }
+
+  // ---------- full scan: every pattern and its win % at 1..5 candles ----------
+  function runFullScan() {
+    const asset = currentAsset(); if (!asset) return status('Chart data nahi mila.');
+    const tf = currentTf(asset), candles = series(asset, tf).slice(0, -1);
+    if (candles.length < 200) return status('Pehle "Learn history" karein.');
+    status('Full scan chal raha hai…');
+    setTimeout(() => {
+      const rows = E.fullScan(candles, { payout: readPayout() });
+      const pct = v => v == null ? '' : (v * 100).toFixed(1) + '%';
+      const head = ['pair', 'tf', 'pattern', 'code', 'place', 'times', 'per_week'];
+      for (let h = 1; h <= 5; h++) head.push(`BUY_win_${fmtSec(h * tf)}`, `n_${fmtSec(h * tf)}`);
+      head.push('best_direction', 'best_expiry', 'best_win', 'best_trades', 'final_20pct_win', 'final_trades', 'beats_break_even');
+      const q = x => '"' + String(x).replace(/"/g, '""') + '"';
+      const lines = [head];
+      for (const r of rows) {
+        const row = [asset, fmtSec(tf), r.pattern, r.seq, r.place, r.count, r.perWeek.toFixed(1)];
+        for (let h = 0; h < 5; h++) row.push(pct(r.buyWin[h]), r.n[h]);
+        row.push(r.best.dir, fmtSec(r.best.h * tf), pct(r.best.wr), r.best.t, pct(r.finalWr), r.finalT, r.edge ? 'YES' : 'NO');
+        lines.push(row);
+      }
+      download(URL.createObjectURL(new Blob(['\ufeff' + lines.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })),
+        `fullscan_${asset}_${fmtSec(tf)}_${stamp(Date.now() / 1000)}.csv`);
+      const top = rows.filter(r => r.count >= 20).slice(0, 12);
+      const pre = $('#bb-rules-list'); pre.hidden = false;
+      pre.textContent = `FULL SCAN · ${asset} ${fmtSec(tf)} · ${rows.length} patterns (>=10 baar)\nSELL win = 100 - BUY win\n\n` +
+        top.map(r => `${r.pattern} @ ${r.place} · ${r.count}x\n  BUY win: ${r.buyWin.map((v, h) => fmtSec((h + 1) * tf) + ' ' + (v == null ? '-' : (v * 100).toFixed(0) + '%')).join(' | ')}\n` +
+          `  best: ${r.best.dir} ${fmtSec(r.best.h * tf)} ${(r.best.wr * 100).toFixed(0)}% · final 20%: ${r.finalWr == null ? '-' : (r.finalWr * 100).toFixed(0) + '% (' + r.finalT + ')'}`).join('\n\n');
+      status(`Full scan: ${rows.length} patterns CSV mein save (Downloads). Top neeche.`);
+    }, 30);
   }
 
   // ---------- export repeating patterns (CSV for Excel) ----------

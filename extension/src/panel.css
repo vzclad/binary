@@ -16,7 +16,7 @@
 #binary-bot-panel .bb-label{color:#e0457b;font-size:10px;letter-spacing:1px;margin-bottom:2px}
 #binary-bot-panel .bb-status{color:#c9b458;font-size:11px;min-height:28px;max-height:90px;overflow:auto;word-break:break-word}
 #binary-bot-panel .bb-main{display:block;width:100%;margin:6px 0;padding:8px;font-weight:700;border-color:#4a7dff;color:#9db8ff}
-#binary-bot-panel .bb-btns{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:6px 0}
+#binary-bot-panel .bb-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
 #binary-bot-panel .bb-btns button{padding:5px 2px;font-size:11px}
 #binary-bot-panel .bb-checks{display:flex;justify-content:space-between;gap:4px;margin:6px 0 0;font-size:11px}
 #binary-bot-panel .bb-checks label{display:flex;gap:3px;align-items:center;white-space:nowrap;cursor:pointer}

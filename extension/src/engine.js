@@ -562,6 +562,49 @@
     return out.sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
+  /**
+   * Full scan: EVERY candle sequence (1-5 candles, exact + loose), anywhere / at higher high / at lower low,
+   * and what the market did 1..5 candles after it. Nothing filtered except very rare patterns.
+   */
+  function fullScan(candles, opts) {
+    const o = Object.assign({}, DEFAULTS, opts), F = features(candles, o), n = candles.length, H = o.maxHorizon;
+    const cut = Math.floor(n * 0.8), map = {};
+    const add = (key, i) => {
+      const x = map[key] || (map[key] = { c: 0, up: new Array(H).fill(0), dn: new Array(H).fill(0), fup: new Array(H).fill(0), fdn: new Array(H).fill(0) });
+      x.c++;
+      for (let h = 1; h <= H && i + h < n; h++) {
+        const r = outcome(candles, i, h);
+        if (r > 0) { x.up[h - 1]++; if (i >= cut) x.fup[h - 1]++; } else if (r < 0) { x.dn[h - 1]++; if (i >= cut) x.fdn[h - 1]++; }
+      }
+    };
+    for (let i = WARMUP; i < n - 1; i++) {
+      const place = F[i].st === 'HH' ? 'higher high' : F[i].st === 'LL' ? 'lower low' : 'mid';
+      for (let L = 1; L <= 5; L++) {
+        let ex = '', lo = '';
+        for (let j = i - L + 1; j <= i; j++) { ex += F[j].code; lo += LOOSE[F[j].code]; }
+        for (const seq of L === 1 ? [ex] : [ex, '~' + lo]) { add(seq + '|any', i); add(seq + '|' + place, i); }
+      }
+    }
+    const weeks = (candles[n - 1].t - candles[0].t) / 604800, be = breakEven(o.payout), rows = [];
+    for (const k in map) {
+      const x = map[k];
+      if (x.c < 10) continue;
+      const [seq, place] = k.split('|');
+      let best = null;
+      for (let h = 0; h < H; h++) {
+        const t = x.up[h] + x.dn[h]; if (!t) continue;
+        const up = x.up[h] >= x.dn[h], w = up ? x.up[h] : x.dn[h];
+        if (!best || w / t > best.wr) best = { dir: up ? 'BUY' : 'SELL', h: h + 1, wr: w / t, t, lb: wilsonLower(w, t) };
+      }
+      if (!best) continue;
+      const fw = best.dir === 'BUY' ? x.fup[best.h - 1] : x.fdn[best.h - 1], ft = x.fup[best.h - 1] + x.fdn[best.h - 1];
+      rows.push({ pattern: describeKey(seq), seq, place, count: x.c, perWeek: x.c / Math.max(weeks, 1e-9),
+        buyWin: x.up.map((u, h) => (u + x.dn[h]) ? u / (u + x.dn[h]) : null), n: x.up.map((u, h) => u + x.dn[h]),
+        best, finalWr: ft ? fw / ft : null, finalT: ft, edge: best.lb > be });
+    }
+    return rows.sort((a, b) => b.best.lb - a.best.lb);
+  }
+
   /** Indexes where a key happened (for saving pattern images). */
   function occurrences(candles, model, key, limit = 5) {
     const F = features(candles, model.opts), out = [];
@@ -577,7 +620,7 @@
     return Array.from(m.values()).sort((x, y) => x.t - y.t);
   }
 
-  const api = { discover, checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
+  const api = { fullScan, discover, checkPattern, TOKENS, strategyOf, describeBlock, occurrences, familyOf, DEFAULTS, classify, features, keysAt, learn, signal, describeKey, mergeCandles, breakEven, wilsonLower };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BinaryEngine = api;
 })(typeof self !== 'undefined' ? self : this);

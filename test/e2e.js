@@ -29,6 +29,7 @@ const { chromium } = require('playwright');
   await page.click('#bb-img'); await page.waitForTimeout(6000);
   console.log('images:', dl.length, dl[0]);
   const dl2=[]; page.on('download', d => dl2.push(d.suggestedFilename())); await page.click('#bb-exp'); await page.waitForTimeout(1500); console.log('export:', dl2.filter(x=>x.startsWith('patterns'))[0]);
+  const dl3=[]; page.on('download', d => dl3.push(d.suggestedFilename())); await page.click('#bb-scan'); await page.waitForTimeout(3000); console.log('scan:', dl3.find(x=>x.startsWith('fullscan')), (await page.textContent('#bb-rules-list')).split('\n').slice(0,5).join(' / '));
   await page.click('#bb-chk'); await page.waitForTimeout(500); console.log('CHECK:\n' + (await page.textContent('#bb-rules-list')).split('\n').slice(0, 24).join('\n'));
   await page.click('#bb-rules'); await page.click('#bb-rules'); console.log((await page.textContent('#bb-rules-list')).split('\n').slice(0, 4).join('\n'));
   await page.waitForTimeout(4000); console.log('live:', await page.textContent('#bb-live')); console.log((await page.innerText('#bb-hist')).split('\n').slice(0, 3).join('\n'));
