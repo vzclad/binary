@@ -87,7 +87,16 @@
     if (dom) { const hit = assets().find(a => P.norm(a) === dom) || assets().find(a => dom.includes(P.norm(a)) || P.norm(a).includes(dom)); if (hit) return hit; }
     return assets().sort((a, b) => (lastTick[b] || 0) - (lastTick[a] || 0))[0] || null;
   }
-  const baseTfOf = asset => lastHistTf[asset] || 60;
+  // base (history) TF per asset is remembered, so after a page reload the right model + saved candles are used
+  let baseMap = {};
+  storage.get(['ib_base'], r => { baseMap = r.ib_base || {}; });
+  const baseTfOf = asset => lastHistTf[asset] || baseMap[asset] || 60;
+  const loaded = {};
+  async function ensureHistory(asset) { // load saved candles once per asset/TF (needed after reload)
+    const tf = baseTfOf(asset), k = asset + '|' + tf;
+    if (loaded[k]) return; loaded[k] = true;
+    await loadCandles(asset, tf);
+  }
   const closedBase = asset => series(asset, baseTfOf(asset)).slice(0, -1); // last candle may still be forming
   function readPayout() { const m = parseFloat(settings.payoutPct); return m >= 10 && m <= 100 ? m / 100 : (AD.payout ? AD.payout() : 0.8); }
 
@@ -119,6 +128,7 @@
       if (!Object.keys(byTf).length) throw new Error(`kam az kam 810 candles chahiye, ${base.length} hain`);
       const k = keyOf(asset, baseTf);
       models[k] = { baseTf, byTf, at: Date.now() };
+      baseMap[asset] = baseTf; storage.set({ ib_base: baseMap });
       storage.set({ ['im:' + k]: models[k] });
       const act = Object.values(byTf).reduce((s, m) => s + (m.active ? m.active.length : 0), 0);
       status(act ? `Mukammal: ${act} active combinations. Signals ab live aayenge.` : `Mukammal, lekin koi combination ${settings.minWin}% tak nahi pohncha. "Top" mein qareeb wale dekhein.`);
@@ -133,6 +143,7 @@
     const baseTf = baseTfOf(asset);
     if (tf !== baseTf) return; // everything is derived from the base (history) timeframe
     const m = await loadModel(asset, baseTf); if (!m) return;
+    await ensureHistory(asset);
     const base = closedBase(asset);
     for (const ttf of Object.keys(m.byTf).map(Number)) {
       const model = m.byTf[ttf]; if (!model.active || !model.active.length) continue;
@@ -264,11 +275,14 @@
     panel.classList.toggle('off', !settings.enabled);
     $('#ib-power').textContent = settings.enabled ? '■ Stop' : '▶ Start';
     if (!settings.enabled) { $('#ib-signal').textContent = 'STOPPED'; $('#ib-signal').className = 'ib-signal'; }
+    else if ($('#ib-signal').textContent === 'STOPPED') $('#ib-signal').textContent = 'WAIT';
     $('#ib-learn').textContent = learning ? 'Stop' : 'Learn history';
     if (a) {
       const btf = baseTfOf(a); loadModel(a, btf);
       const m = models[keyOf(a, btf)];
-      $('#ib-models').innerHTML = `${a} · history ${fmt(btf)} · ${series(a, btf).length} candles<br>` + (m ? Object.values(m.byTf).map(x => x.error ? `${fmt(x.tf)}: ${x.error}` :
+      const ago = lastTick[a] ? Math.round((Date.now() - lastTick[a]) / 1000) : null;
+      if (m) ensureHistory(a);
+      $('#ib-models').innerHTML = `${a} · history ${fmt(btf)} · ${series(a, btf).length} candles · live ${ago === null ? '<span style="color:#ff4d4d">no ticks (ye pair chart par kholein)</span>' : ago + 's pehle'}<br>` + (m ? Object.values(m.byTf).map(x => x.error ? `${fmt(x.tf)}: ${x.error}` :
         `<b>${fmt(x.tf)}</b>: ${x.active.length} active · test ${x.report.portfolio.t ? pc(x.report.portfolio) : '–'} · ~${x.report.portfolio.perDay.toFixed(1)}/din`).join('<br>') : 'abhi seekha nahi');
     }
     const lv = Object.entries(live).map(([tf, v]) => `${fmt(+tf)}: ${v.w}W/${v.l}L`).join(' · ');

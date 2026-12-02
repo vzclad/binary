@@ -11,6 +11,8 @@
 
 - 2026-11-30: Removed leftover `server/` folder (pattern-bot models/cache) wrongly committed to this branch; .gitignore blocks it. Indicator Bot needs no server. [code]
 
+- 2026-12-02: Fix: after page reload bot had 0 candles → no signals all day. Now remembers base TF per pair and loads saved candles automatically; panel shows live tick age ("no ticks" if pair not open). Fix: "STOPPED" stayed after Start. E2E with reload passes. [code]
+
 ## In-progress
 - None.
 

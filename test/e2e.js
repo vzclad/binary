@@ -20,14 +20,16 @@ function gen(n, seed) {
 
 (async () => {
   const ext = path.resolve(__dirname, '..', 'extension');
-  const all = gen(7200, 9), HIST = 6000;
+  const all = gen(9000, 9), HIST = 6000;
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', viewport: { width: 1280, height: 800 },
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  let conn = 0;
   await ctx.routeWebSocket(/.*/, ws => {
+    const first = ++conn === 1;
     const hist = all.slice(0, HIST).map(c => ({ time: c.t, open: c.o, close: c.c, high: c.h, low: c.l }));
-    setTimeout(() => ws.send(Buffer.from('\u0004' + JSON.stringify({ asset: 'EURUSD_otc', index: 1, data: hist }))), 300);
+    if (first) setTimeout(() => ws.send(Buffer.from('\u0004' + JSON.stringify({ asset: 'EURUSD_otc', index: 1, data: hist }))), 300);
     // live: each 1m candle = 4 ticks (open, high, low, close), 1 candle per 100ms real time
-    let k = HIST, q = 0;
+    let k = first ? HIST : HIST + 400, q = 0;
     const timer = setInterval(() => {
       if (k >= all.length) return clearInterval(timer);
       const c = all[k], seq = [[0, c.o], [15, c.h], [30, c.l], [59, c.c]][q];
@@ -48,8 +50,12 @@ function gen(n, seed) {
   await page.waitForFunction(() => /Mukammal|fail/.test(document.querySelector('#ib-status').textContent), null, { timeout: 180000 });
   console.log('status:', await page.textContent('#ib-status'));
   console.log('models:', (await page.innerText('#ib-models')).replace(/\n/g, ' | '));
+  // reload the page: no history is sent again, bot must use saved candles + model
+  await page.waitForTimeout(3000);
+  await page.reload(); await page.waitForSelector('#ib-panel'); await page.waitForTimeout(3000);
+  console.log('after reload:', (await page.innerText('#ib-models')).split('\n')[0]);
   // wait for live signals and results
-  await page.waitForFunction(() => document.querySelectorAll('#ib-hist div').length >= 5, null, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => !/Abhi koi/.test(document.querySelector('#ib-live').textContent), null, { timeout: 120000 }).catch(() => {});
   console.log('signal:', await page.textContent('#ib-signal'), '|', await page.textContent('#ib-sub'));
   console.log('live:', await page.textContent('#ib-live'));
   console.log((await page.innerText('#ib-hist')).split('\n').slice(0, 4).join('\n'));
